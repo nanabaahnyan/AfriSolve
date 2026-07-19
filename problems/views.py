@@ -1,34 +1,9 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
-from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement
+from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement, ProblemAttachment
 from .serializers import ProblemSerializer, ApplicationSerializer, ProgressUpdateSerializer, MessageSerializer, EscrowAgreementSerializer
-
-
-def get_problem_team(problem):
-    """Return the active Team of the assigned developer, or None if solo/unassigned."""
-    if not problem.assigned_developer:
-        return None
-    from teams.models import TeamMembership
-    membership = TeamMembership.objects.filter(
-        developer=problem.assigned_developer,
-        team__status='active'
-    ).select_related('team', 'team__leader').first()
-    return membership.team if membership else None
-
-
-def is_authorized_for_chat(problem, user):
-    """Return True if user may read/write messages for this problem."""
-    if user == problem.poster or user.is_staff:
-        return True
-    if user == problem.assigned_developer:
-        return True
-    # All members of the assigned team may chat
-    team = get_problem_team(problem)
-    if team:
-        from teams.models import TeamMembership
-        return TeamMembership.objects.filter(team=team, developer=user).exists()
-    return False
+from .authz import get_problem_team, is_authorized_for_chat
 
 class ProblemListCreateView(generics.ListCreateAPIView):
     queryset = Problem.objects.all().order_by('-created_at')
@@ -39,6 +14,8 @@ class ProblemListCreateView(generics.ListCreateAPIView):
         try:
             if self.request.user.role != 'poster' and not self.request.user.is_staff:
                 raise Exception("Only posters can create problems.")
+            if not self.request.user.is_verified and not self.request.user.is_staff:
+                raise Exception("Your Ghana Card must be verified by an admin before you can post problems.")
             serializer.save(poster=self.request.user)
         except Exception as e:
             raise PermissionDenied(str(e))
@@ -75,6 +52,13 @@ class ApplicationCreateView(generics.CreateAPIView):
         try:
             if self.request.user.role != 'developer':
                 raise Exception("Only developers can apply for problems.")
+            if not self.request.user.is_verified:
+                raise Exception("Your Ghana Card must be verified by an admin before you can apply for problems.")
+
+            team = serializer.validated_data.get('team')
+            if team and (team.leader != self.request.user or team.status != 'active'):
+                raise Exception("You can only apply on behalf of an active team you lead.")
+
             serializer.save(developer=self.request.user)
         except Exception as e:
             raise PermissionDenied(str(e))
@@ -104,7 +88,15 @@ class ProgressUpdateCreateView(generics.CreateAPIView):
                 raise Exception("Only the assigned developer can update progress.")
             
             serializer.save(developer=self.request.user)
-            
+
+            # FR-31: notify the poster on every milestone update, in-app + email.
+            from notifications.utils import notify
+            notify(
+                problem.poster,
+                f"📊 Progress update on '{problem.title}': now at {percentage}%.",
+                subject=f"AfriSolve Hub: Progress update on '{problem.title}'",
+            )
+
             # If progress percentage is 100%, trigger the escrow completion review clock
             if percentage == 100:
                 escrow = problem.escrow_agreements.filter(status='fully_funded').first()
@@ -112,7 +104,7 @@ class ProgressUpdateCreateView(generics.CreateAPIView):
                     from django.utils import timezone
                     escrow.completed_at = timezone.now()
                     escrow.save()
-                    
+
                     # Create System Message in Chat
                     Message.objects.create(
                         problem=problem,
@@ -164,32 +156,60 @@ class ApplicationResponseView(generics.UpdateAPIView):
         application = self.get_object()
         problem = application.problem
         user = request.user
-        
-        # Only the problem poster or admin can approve/reject
-        if problem.poster != user and not user.is_staff:
-            return Response({"error": "Unauthorized to respond to this application"}, status=status.HTTP_403_FORBIDDEN)
-            
+
+        # FR-18: only administrators review/approve/reject applications.
+        if not user.is_staff and user.role != 'admin':
+            return Response({"error": "Only administrators can approve or reject applications."}, status=status.HTTP_403_FORBIDDEN)
+
         action = request.data.get('action') # 'approve' or 'reject'
-        
+
         if action == 'approve':
+            from django.utils import timezone
+            from notifications.utils import notify
+
             application.status = 'approved'
             application.save()
-            
+
             # Update problem
             problem.status = 'assigned'
             problem.assigned_developer = application.developer
+            problem.started_at = timezone.now()
             problem.save()
-            
+
             # Reject other applications for this problem
             Application.objects.filter(problem=problem).exclude(id=application.id).update(status='rejected')
-            
+
+            notify(
+                application.developer,
+                f"🎉 Your application for '{problem.title}' has been approved! The project is now assigned to you.",
+                subject="AfriSolve Hub: Application approved",
+            )
+            notify(
+                problem.poster,
+                f"👨‍💻 {application.developer.username} has been assigned to your project '{problem.title}'.",
+                subject="AfriSolve Hub: Developer assigned",
+            )
+            if application.team:
+                for membership in application.team.memberships.exclude(developer=application.developer):
+                    notify(
+                        membership.developer,
+                        f"🎉 Your team '{application.team.name}' has been assigned to project '{problem.title}'!",
+                        subject="AfriSolve Hub: Team assigned",
+                    )
+
             return Response({"message": "Application approved and developer assigned."})
-            
+
         elif action == 'reject':
+            from notifications.utils import notify
             application.status = 'rejected'
             application.save()
+            notify(
+                application.developer,
+                f"Your application for '{problem.title}' was not approved this time.",
+                subject="AfriSolve Hub: Application update",
+            )
             return Response({"message": "Application rejected."})
-            
+
         return Response({"error": "Invalid action. Use 'approve' or 'reject'"}, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -265,6 +285,35 @@ class EscrowAcceptView(generics.UpdateAPIView):
         return Response(EscrowAgreementSerializer(escrow).data)
 
 
+class EscrowAgreeView(generics.UpdateAPIView):
+    """FR-25: each party ticks a digital-consent checkbox before they may pay."""
+    queryset = EscrowAgreement.objects.all()
+    serializer_class = EscrowAgreementSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, *args, **kwargs):
+        from django.utils import timezone
+
+        escrow = self.get_object()
+        user = request.user
+        problem = escrow.problem
+
+        team = get_problem_team(problem)
+        authorized_dev_payer = team.leader if team else problem.assigned_developer
+
+        if user == problem.poster:
+            escrow.poster_agreed = True
+            escrow.poster_agreed_at = timezone.now()
+        elif user == authorized_dev_payer:
+            escrow.developer_agreed = True
+            escrow.developer_agreed_at = timezone.now()
+        else:
+            return Response({"error": "Unauthorized to agree to this escrow."}, status=status.HTTP_403_FORBIDDEN)
+
+        escrow.save()
+        return Response(EscrowAgreementSerializer(escrow).data)
+
+
 class EscrowVerifyPaymentView(generics.UpdateAPIView):
     queryset = EscrowAgreement.objects.all()
     serializer_class = EscrowAgreementSerializer
@@ -301,6 +350,12 @@ class EscrowVerifyPaymentView(generics.UpdateAPIView):
                         status=status.HTTP_403_FORBIDDEN
                     )
             return Response({"error": "Unauthorized to verify payments for this project."}, status=status.HTTP_403_FORBIDDEN)
+
+        # FR-25: both parties MUST digitally agree to the Project Agreement before paying.
+        if is_poster and not escrow.poster_agreed:
+            return Response({"error": "You must digitally agree to the Project Agreement (see the PDF download) before paying."}, status=status.HTTP_400_BAD_REQUEST)
+        if is_authorized_dev_payer and not escrow.developer_agreed:
+            return Response({"error": "You must digitally agree to the Project Agreement (see the PDF download) before paying."}, status=status.HTTP_400_BAD_REQUEST)
 
         # Amount calculation
         expected_deposit = escrow.poster_deposit if is_poster else escrow.developer_deposit
@@ -344,12 +399,13 @@ class EscrowVerifyPaymentView(generics.UpdateAPIView):
         )
         
         # Create a notification for the other user
-        from notifications.models import Notification
+        from notifications.utils import notify
         other_user = problem.assigned_developer if is_poster else problem.poster
         if other_user:
-            Notification.objects.create(
-                user=other_user,
-                message=f"Escrow payment update for project '{problem.title}': {system_msg}"
+            notify(
+                other_user,
+                f"Escrow payment update for project '{problem.title}': {system_msg}",
+                subject="AfriSolve Hub: Escrow payment update",
             )
         
         return Response(EscrowAgreementSerializer(escrow).data)
@@ -381,21 +437,25 @@ class EscrowReleaseView(generics.UpdateAPIView):
         problem.status = 'completed'
         problem.save()
         
+        # FR-28: platform escrow management fee, shown transparently in the payout.
+        dev_net = escrow.net_payout(escrow.developer_deposit)
+
         # Post system message
         Message.objects.create(
             problem=problem,
             sender=user,
-            content=f"SYSTEM: {user.username} approved the deliverables and released the Escrow! The 40% security deposit is dispatched to the developer. Poster, please pay the remaining 80% balance ({float(escrow.agreed_cost) * 0.8} GHS) to finish the contract."
+            content=f"SYSTEM: {user.username} approved the deliverables and released the Escrow! The developer's 20% security deposit ({dev_net} GHS after the {escrow.platform_fee_percent}% platform fee) is dispatched. Poster, please pay the remaining 80% balance ({float(escrow.agreed_cost) * 0.8} GHS) to finish the contract."
         )
-        
+
         # Notify developer
-        from notifications.models import Notification
+        from notifications.utils import notify
         if problem.assigned_developer:
-            Notification.objects.create(
-                user=problem.assigned_developer,
-                message=f"Congratulations! The poster has approved project '{problem.title}' and released your escrow and payout."
+            notify(
+                problem.assigned_developer,
+                f"Congratulations! The poster has approved project '{problem.title}' and released your escrow and payout ({dev_net} GHS after fees).",
+                subject="AfriSolve Hub: Escrow released",
             )
-        
+
         return Response(EscrowAgreementSerializer(escrow).data)
 
 
@@ -425,7 +485,123 @@ class EscrowDisputeView(generics.UpdateAPIView):
             sender=user,
             content=f"SYSTEM: A dispute has been filed by {user.username} regarding this project. Escrow funds are frozen. An AfriSolve administrator will investigate and contact both parties."
         )
-        
+
+        return Response(EscrowAgreementSerializer(escrow).data)
+
+
+class EscrowQuitView(generics.UpdateAPIView):
+    """FR-26/27: a party reports quitting/abandoning the project. This flags
+    the escrow for admin review; the deposit transfer itself is a separate,
+    manually-triggered admin action (FR-43, see EscrowForfeitView)."""
+    queryset = EscrowAgreement.objects.all()
+    serializer_class = EscrowAgreementSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, *args, **kwargs):
+        escrow = self.get_object()
+        user = request.user
+        problem = escrow.problem
+        reason = request.data.get('reason', '').strip() or 'No reason given.'
+
+        team = get_problem_team(problem)
+        authorized_dev_payer = team.leader if team else problem.assigned_developer
+
+        if user == problem.poster:
+            quitting_party = 'poster'
+        elif user == authorized_dev_payer:
+            quitting_party = 'developer'
+        else:
+            return Response({"error": "Only the poster or the assigned developer/team lead can report quitting."}, status=status.HTTP_403_FORBIDDEN)
+
+        if escrow.status not in ['agreed', 'partially_funded', 'fully_funded']:
+            return Response({"error": f"Cannot quit an escrow in '{escrow.status}' state."}, status=status.HTTP_400_BAD_REQUEST)
+
+        escrow.forfeited_party = quitting_party
+        escrow.forfeit_reason = reason
+        escrow.status = 'disputed'
+        escrow.save()
+
+        Message.objects.create(
+            problem=problem,
+            sender=user,
+            content=f"SYSTEM: {user.username} has reported quitting/cancelling this project. An administrator will review and process forfeiture of the {quitting_party}'s 20% deposit to the other party."
+        )
+
+        from notifications.utils import notify
+        from users.models import CustomUser
+        for admin in CustomUser.objects.filter(role='admin'):
+            notify(
+                admin,
+                f"⚠️ {user.username} reported quitting on project '{problem.title}'. Forfeiture of the {quitting_party}'s deposit needs review.",
+                subject="AfriSolve Hub: Forfeiture review needed",
+            )
+
+        return Response(EscrowAgreementSerializer(escrow).data)
+
+
+class EscrowForfeitView(generics.UpdateAPIView):
+    """FR-43: admin manually triggers the Paystack Transfer payout of a
+    forfeited deposit to the remaining party."""
+    queryset = EscrowAgreement.objects.all()
+    serializer_class = EscrowAgreementSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, *args, **kwargs):
+        escrow = self.get_object()
+        user = request.user
+        problem = escrow.problem
+
+        if not user.is_staff and user.role != 'admin':
+            return Response({"error": "Only administrators can process forfeiture transfers."}, status=status.HTTP_403_FORBIDDEN)
+
+        if not escrow.forfeited_party:
+            return Response({"error": "No forfeiture has been reported for this escrow."}, status=status.HTTP_400_BAD_REQUEST)
+        if escrow.forfeit_transfer_ref:
+            return Response({"error": "Forfeiture has already been processed."}, status=status.HTTP_400_BAD_REQUEST)
+
+        quitting_party = escrow.forfeited_party
+        if quitting_party == 'developer':
+            if not escrow.developer_paid:
+                return Response({"error": "Developer never paid their deposit — nothing to forfeit."}, status=status.HTTP_400_BAD_REQUEST)
+            forfeited_amount = escrow.developer_deposit
+            recipient = problem.poster
+        else:
+            if not escrow.poster_paid:
+                return Response({"error": "Poster never paid their deposit — nothing to forfeit."}, status=status.HTTP_400_BAD_REQUEST)
+            forfeited_amount = escrow.poster_deposit
+            recipient = problem.assigned_developer
+            if not recipient:
+                return Response({"error": "No assigned developer to receive the transfer."}, status=status.HTTP_400_BAD_REQUEST)
+
+        net_amount = escrow.net_payout(forfeited_amount)
+
+        from .paystack import transfer_forfeited_funds
+        result = transfer_forfeited_funds(recipient, net_amount, f"Forfeiture payout for project '{problem.title}'")
+        if not result.get('status'):
+            return Response({"error": result.get('message', 'Transfer failed.')}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.utils import timezone
+        escrow.forfeit_transfer_ref = result.get('transfer_code')
+        escrow.status = f'forfeited_by_{quitting_party}'
+        escrow.completed_at = timezone.now()
+        escrow.save()
+
+        problem.status = 'completed'
+        problem.save()
+
+        from notifications.utils import notify
+        notify(
+            recipient,
+            f"💸 The {quitting_party}'s forfeited 20% deposit ({net_amount} GHS after the {escrow.platform_fee_percent}% platform fee) has been transferred to you for project '{problem.title}'.",
+            subject="AfriSolve Hub: Forfeiture payout processed",
+        )
+
+        Message.objects.create(
+            problem=problem,
+            sender=user,
+            content=f"SYSTEM: Administrator {user.username} processed the forfeiture. {net_amount} GHS transferred to {recipient.username}."
+        )
+
         return Response(EscrowAgreementSerializer(escrow).data)
 
 
@@ -504,6 +680,98 @@ class EscrowTeamInfoView(generics.GenericAPIView):
 
 
 # ──────────────────────────────────────────────
+# Paystack Webhook (NFR-06/FR-24) — authoritative, signature-verified
+# payment confirmation, independent of the client-triggered verify call above.
+# ──────────────────────────────────────────────
+import hmac
+import hashlib
+import json
+import re as _re
+from django.conf import settings
+from django.db.models import Q
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST as _require_POST_webhook
+
+# Our client generates references shaped like escrow_<id>_<party>_<...>
+# so the webhook (which has no other link back to our escrow rows, since we
+# don't call Paystack's Initialize Transaction endpoint server-side) can
+# identify which deposit a given charge.success event belongs to.
+_PAYSTACK_REF_PATTERN = _re.compile(r'^escrow_(\d+)_(poster|developer)_')
+
+
+@csrf_exempt
+@_require_POST_webhook
+def paystack_webhook_view(request):
+    signature = request.headers.get('x-paystack-signature', '')
+    secret = settings.PAYSTACK_WEBHOOK_SECRET.encode()
+    expected_sig = hmac.new(secret, request.body, hashlib.sha512).hexdigest()
+
+    if not signature or not hmac.compare_digest(expected_sig, signature):
+        return HttpResponse(status=401)
+
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        return HttpResponse(status=400)
+
+    if payload.get('event') != 'charge.success':
+        return HttpResponse(status=200)
+
+    data = payload.get('data', {})
+    reference = data.get('reference', '')
+    amount_ghs = data.get('amount', 0) / 100.0
+
+    match = _PAYSTACK_REF_PATTERN.match(reference)
+    if not match:
+        return HttpResponse(status=200)
+
+    escrow_id, party = match.group(1), match.group(2)
+    escrow = EscrowAgreement.objects.filter(id=escrow_id).first()
+    if not escrow:
+        return HttpResponse(status=200)
+
+    # NFR-11: idempotent — ignore a reference that's already been recorded,
+    # including reuse against a different escrow (replay protection).
+    already_used = EscrowAgreement.objects.filter(
+        Q(poster_tx_ref=reference) | Q(developer_tx_ref=reference)
+    ).exclude(id=escrow.id).exists()
+    if already_used:
+        return HttpResponse(status=200)
+
+    expected_deposit = escrow.poster_deposit if party == 'poster' else escrow.developer_deposit
+    if abs(amount_ghs - float(expected_deposit)) > 0.5:
+        return HttpResponse(status=200)
+
+    if party == 'poster':
+        if escrow.poster_paid:
+            return HttpResponse(status=200)
+        escrow.poster_paid = True
+        escrow.poster_tx_ref = reference
+    else:
+        if escrow.developer_paid:
+            return HttpResponse(status=200)
+        escrow.developer_paid = True
+        escrow.developer_tx_ref = reference
+
+    if escrow.poster_paid and escrow.developer_paid:
+        escrow.status = 'fully_funded'
+        escrow.problem.status = 'assigned'
+        escrow.problem.save()
+    else:
+        escrow.status = 'partially_funded'
+    escrow.save()
+
+    Message.objects.create(
+        problem=escrow.problem,
+        sender=escrow.proposed_by,
+        content=f"SYSTEM: Payment confirmed via Paystack webhook for the {party} deposit ({expected_deposit} GHS)."
+    )
+
+    return HttpResponse(status=200)
+
+
+# ──────────────────────────────────────────────
 # Template (SSR) Views
 # ──────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
@@ -514,15 +782,49 @@ from django.contrib import messages as django_messages
 
 
 def problem_list_view(request):
+    # FR-10: the public board only shows unassigned problems.
     category = request.GET.get('category', '')
-    problems = Problem.objects.all().order_by('-created_at')
+    location = request.GET.get('location', '')
+    date_from = request.GET.get('date_from', '')
+    date_to = request.GET.get('date_to', '')
+
+    problems = Problem.objects.filter(status='open').order_by('-created_at')
+
     if category and category != 'All Categories':
         problems = problems.filter(category=category)
+    if location:
+        problems = problems.filter(location__icontains=location)
+    if date_from:
+        problems = problems.filter(created_at__date__gte=date_from)
+    if date_to:
+        problems = problems.filter(created_at__date__lte=date_to)
+
     return render(request, 'problems/list.html', {
         'problems': problems,
         'selected_category': category,
+        'selected_location': location,
+        'date_from': date_from,
+        'date_to': date_to,
         'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
     })
+
+
+@login_required
+def escrow_agreement_pdf_view(request, escrow_id):
+    """FR-25: downloadable PDF Project Agreement."""
+    from django.http import HttpResponse
+    escrow = get_object_or_404(EscrowAgreement, id=escrow_id)
+    problem = escrow.problem
+
+    if not is_authorized_for_chat(problem, request.user):
+        return HttpResponse("Unauthorized", status=403)
+
+    from .agreement import render_agreement_pdf
+    pdf_bytes = render_agreement_pdf(escrow)
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="agreement_{problem.id}.pdf"'
+    return response
 
 
 def problem_detail_view(request, pk):
@@ -533,28 +835,53 @@ def problem_detail_view(request, pk):
     if user.is_authenticated:
         is_authorized_chat = is_authorized_for_chat(problem, user)
 
-    # Handle apply form POST
+    # FR-13: locked problems are only fully visible to the assigned parties/admin.
+    if problem.status != 'open' and not is_authorized_chat:
+        return render(request, 'problems/locked.html', {'problem': problem})
+
+    # Handle apply form POST (FR-14 individual, FR-17 team-on-behalf-of)
     if request.method == 'POST' and user.is_authenticated:
-        estimated_duration = request.POST.get('estimated_duration', '')
-        message = request.POST.get('message', '')
-        if estimated_duration:
-            Application.objects.create(
-                problem=problem,
-                developer=user,
-                estimated_duration=estimated_duration,
-                message=message,
-            )
-            django_messages.success(request, 'Application submitted successfully!')
-            return redirect('problems:detail', pk=pk)
+        if user.role != 'developer':
+            django_messages.error(request, 'Only developers can apply for problems.')
+        elif not user.is_verified:
+            django_messages.error(request, 'Your Ghana Card must be verified by an admin before you can apply for problems.')
+        else:
+            estimated_duration = request.POST.get('estimated_duration', '')
+            message = request.POST.get('message', '')
+            team_id = request.POST.get('team_id')
+
+            team = None
+            if team_id:
+                from teams.models import Team
+                team = Team.objects.filter(id=team_id, leader=user, status='active').first()
+                if not team:
+                    django_messages.error(request, 'You can only apply on behalf of an active team you lead.')
+                    return redirect('problems:detail', pk=pk)
+
+            if estimated_duration:
+                Application.objects.create(
+                    problem=problem,
+                    developer=user,
+                    team=team,
+                    estimated_duration=estimated_duration,
+                    message=message,
+                )
+                django_messages.success(request, 'Application submitted successfully!')
+                return redirect('problems:detail', pk=pk)
 
     user_has_applied = False
+    led_teams = []
     if user.is_authenticated:
         user_has_applied = Application.objects.filter(problem=problem, developer=user).exists()
+        if user.role == 'developer':
+            from teams.models import Team
+            led_teams = Team.objects.filter(leader=user, status='active')
 
     return render(request, 'problems/detail.html', {
         'problem': problem,
         'is_authorized_chat': is_authorized_chat,
         'user_has_applied': user_has_applied,
+        'led_teams': led_teams,
     })
 
 
@@ -610,6 +937,7 @@ def problem_chat_view(request, pk):
         'team_info': team_info,
         'can_pay_dev_deposit': can_pay_dev_deposit,
         'is_admin': user.is_staff or getattr(user, 'role', '') == 'admin',
+        'paystack_public_key': settings.PAYSTACK_PUBLIC_KEY,
     })
 
 
@@ -626,8 +954,10 @@ def problem_post_view(request):
             django_messages.error(request, 'Title, category, and description are required.')
         elif request.user.role != 'poster' and not request.user.is_staff:
             django_messages.error(request, 'Only Posters can submit problems.')
+        elif not request.user.is_verified and not request.user.is_staff:
+            django_messages.error(request, 'Your Ghana Card must be verified by an admin before you can post problems.')
         else:
-            Problem.objects.create(
+            problem = Problem.objects.create(
                 title=title,
                 category=category,
                 location=location,
@@ -635,6 +965,8 @@ def problem_post_view(request):
                 business_impact=business_impact,
                 poster=request.user,
             )
+            for f in request.FILES.getlist('attachments'):
+                ProblemAttachment.objects.create(problem=problem, file=f)
             django_messages.success(request, 'Problem posted successfully!')
             return redirect('dashboard')
 
@@ -646,20 +978,37 @@ def problem_post_view(request):
 @login_required
 @require_POST
 def progress_create_view(request, pk=None):
-    """AJAX-friendly progress update endpoint called from dashboard or chat."""
+    """Progress update endpoint supporting both standard HTML form POSTs and AJAX calls."""
     from django.http import JsonResponse
     problem_id = request.POST.get('problem')
     percentage = request.POST.get('percentage')
+    note = request.POST.get('note', '')
+
+    is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('ajax') == 'true'
 
     try:
         problem = Problem.objects.get(id=problem_id)
         if problem.assigned_developer != request.user and not request.user.is_staff:
-            return JsonResponse({'error': 'Unauthorized'}, status=403)
+            if is_ajax:
+                return JsonResponse({'error': 'Unauthorized'}, status=403)
+            django_messages.error(request, 'Unauthorized to update progress for this project.')
+            return redirect('dashboard')
+
         update = ProgressUpdate.objects.create(
             problem=problem,
             developer=request.user,
             percentage=int(percentage),
+            note=note,
+            attachment=request.FILES.get('attachment'),
         )
+
+        from notifications.utils import notify
+        notify(
+            problem.poster,
+            f"📊 Progress update on '{problem.title}': now at {update.percentage}%.",
+            subject=f"AfriSolve Hub: Progress update on '{problem.title}'",
+        )
+
         if int(percentage) == 100:
             escrow = problem.escrow_agreements.filter(status='fully_funded').first()
             if escrow:
@@ -671,6 +1020,15 @@ def progress_create_view(request, pk=None):
                     sender=request.user,
                     content="SYSTEM: Developer has marked the project as 100% Completed. The 7-day review period has started. Poster, please review the deliverables and Release Escrow or open a dispute."
                 )
-        return JsonResponse({'success': True, 'percentage': update.percentage})
+
+        if is_ajax:
+            return JsonResponse({'success': True, 'percentage': update.percentage})
+        
+        django_messages.success(request, f"Progress successfully updated to {update.percentage}%!")
+        return redirect('dashboard')
+
     except Exception as e:
-        return JsonResponse({'error': str(e)}, status=400)
+        if is_ajax:
+            return JsonResponse({'error': str(e)}, status=400)
+        django_messages.error(request, f"Error updating progress: {str(e)}")
+        return redirect('dashboard')

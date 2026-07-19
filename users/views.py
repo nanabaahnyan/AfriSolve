@@ -191,10 +191,24 @@ def register_view(request):
             # Set password securely
             user.set_password(form.cleaned_data["password"])
             user.is_staff = (user.role == "admin")
+            user.verification_status = "pending"
             user.save()
-            
+
+            # FR-04: notify admins a new Ghana Card submission needs review.
+            from notifications.utils import notify
+            for admin in CustomUser.objects.filter(role="admin"):
+                notify(
+                    admin,
+                    f"\U0001F4C7 New account '{user.username}' has registered and its Ghana Card is awaiting verification.",
+                    subject="AfriSolve Hub: Ghana Card verification needed",
+                )
+
             auth.login(request, user)
-            messages.success(request, f"Registration successful! Welcome to AfriSolve, {user.username}!")
+            messages.success(
+                request,
+                f"Registration successful! Welcome to AfriSolve, {user.username}! "
+                "Your Ghana Card is pending admin verification — you'll be notified once it's approved.",
+            )
             return redirect("dashboard")
         else:
             for field, errors in form.errors.items():
@@ -218,16 +232,46 @@ def dashboard_view(request):
 
     if is_admin:
         # Load admin metrics
+        from django.db.models import Count, Sum
+        from problems.models import EscrowAgreement
+
         pending_apps = Application.objects.filter(status='pending').order_by('-created_at')
         pending_teams = Team.objects.filter(status='pending_admin').order_by('-created_at')
-        
+        pending_verifications = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
+
+        # FR-42: Escrow Management — all active (non-terminal) deposits.
+        active_escrows = EscrowAgreement.objects.exclude(
+            status__in=['completed', 'cancelled', 'forfeited_by_developer', 'forfeited_by_poster']
+        ).select_related('problem').order_by('-created_at')
+
+        # FR-45: analytics — problems by region, completion rate, active developers, total escrow volume.
+        total_problems = Problem.objects.count()
+        completed_problems_count = Problem.objects.filter(status='completed').count()
+        completion_rate = round((completed_problems_count / total_problems) * 100) if total_problems else 0
+        problems_by_region = (
+            Problem.objects.exclude(location__isnull=True).exclude(location__exact='')
+            .values('location').annotate(count=Count('id')).order_by('-count')[:10]
+        )
+        active_developers_count = CustomUser.objects.filter(
+            role='developer', assigned_problems__status__in=['assigned', 'in_progress']
+        ).distinct().count()
+        total_escrow_volume = EscrowAgreement.objects.exclude(status='cancelled').aggregate(
+            total=Sum('agreed_cost')
+        )['total'] or 0
+
         context = {
             "total_users": CustomUser.objects.count(),
             "active_problems": Problem.objects.exclude(status='completed').count(),
-            "completed_problems": Problem.objects.filter(status='completed').count(),
+            "completed_problems": completed_problems_count,
             "teams_created": Team.objects.count(),
             "pending_approvals": pending_apps,
             "pending_teams": pending_teams,
+            "pending_verifications": pending_verifications,
+            "active_escrows": active_escrows,
+            "completion_rate": completion_rate,
+            "problems_by_region": problems_by_region,
+            "active_developers_count": active_developers_count,
+            "total_escrow_volume": total_escrow_volume,
             "is_admin": True
         }
     elif is_developer:
@@ -367,15 +411,109 @@ def settings_view(request):
 @login_required
 def user_detail_view(request, pk):
     target_user = get_object_or_404(CustomUser, pk=pk)
-    
+
     # Calculate stats for profile page
     assigned_problems = Problem.objects.filter(assigned_developer=target_user)
     completed_count = assigned_problems.filter(status='completed').count()
     active_count = assigned_problems.exclude(status='completed').count()
-    
+
+    # NFR-05: Ghana Card number/images are admin-only, and every view is logged.
+    is_admin_viewer = request.user.is_staff or request.user.role == 'admin'
+    if is_admin_viewer and target_user != request.user:
+        from .models import GhanaCardAccessLog
+        GhanaCardAccessLog.objects.create(accessed_user=target_user, accessed_by=request.user)
+
     context = {
         "profile_user": target_user,
         "completed_count": completed_count,
         "active_count": active_count,
+        "can_view_ghana_card": is_admin_viewer,
+        "can_view_card_number": request.user.is_superuser,
     }
     return render(request, "users/detail.html", context)
+
+
+# ==========================================
+# Ghana Card Admin Verification (FR-04 to FR-08, NFR-05)
+# ==========================================
+from django.http import FileResponse, Http404
+from .models import GhanaCardAccessLog
+
+
+def _is_admin_user(user):
+    return user.is_authenticated and (user.is_staff or user.role == 'admin')
+
+
+@login_required
+def verification_queue_view(request):
+    if not _is_admin_user(request.user):
+        messages.error(request, "Admin access required.")
+        return redirect("dashboard")
+
+    pending_users = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
+    return render(request, "users/verification_queue.html", {
+        "pending_users": pending_users,
+        "can_view_card_number": request.user.is_superuser,
+    })
+
+
+@login_required
+def verification_decide_view(request, pk):
+    if not _is_admin_user(request.user):
+        messages.error(request, "Admin access required.")
+        return redirect("dashboard")
+
+    target = get_object_or_404(CustomUser, pk=pk)
+
+    if request.method == "POST":
+        from notifications.utils import notify
+        action = request.POST.get("action")
+
+        if action == "approve":
+            target.verification_status = "verified"
+            target.verified_at = timezone_now()
+            target.verified_by = request.user
+            target.save()
+            notify(
+                target,
+                "✅ Your Ghana Card has been verified! You now have full access to post problems and apply for projects.",
+                subject="AfriSolve Hub: Ghana Card verified",
+            )
+            messages.success(request, f"{target.username}'s Ghana Card has been verified.")
+        elif action == "reject":
+            reason = request.POST.get("reason", "").strip() or "Submitted Ghana Card could not be verified."
+            target.verification_status = "rejected"
+            target.verification_rejection_reason = reason
+            target.verified_by = request.user
+            target.save()
+            notify(
+                target,
+                f"❌ Your Ghana Card submission was rejected: {reason}. Please update your profile with a valid card.",
+                subject="AfriSolve Hub: Ghana Card verification rejected",
+            )
+            messages.success(request, f"{target.username}'s Ghana Card submission was rejected.")
+        else:
+            messages.error(request, "Invalid action.")
+
+    return redirect("verification_queue")
+
+
+@login_required
+def ghana_card_image_view(request, pk, side):
+    """Serves Ghana Card images only to admins, logging every access (NFR-05)."""
+    if not _is_admin_user(request.user):
+        raise Http404()
+
+    target = get_object_or_404(CustomUser, pk=pk)
+    image_field = target.ghana_card_front if side == "front" else target.ghana_card_back if side == "back" else None
+    if not image_field:
+        raise Http404()
+
+    GhanaCardAccessLog.objects.create(accessed_user=target, accessed_by=request.user)
+
+    return FileResponse(image_field.open('rb'), content_type='image/jpeg')
+
+
+def timezone_now():
+    from django.utils import timezone
+    return timezone.now()

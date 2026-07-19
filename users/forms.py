@@ -1,5 +1,9 @@
+import re
+
 from django import forms
 from .models import CustomUser
+
+GHANA_CARD_PATTERN = re.compile(r'^GHA-\d{9}-\d$')
 
 class LoginForm(forms.Form):
     username = forms.CharField(
@@ -44,6 +48,22 @@ class RegisterForm(forms.ModelForm):
         self.fields['ghana_card_back'].required = True
         self.fields['profile_image'].required = True
 
+    def clean_ghana_card_number(self):
+        raw = self.cleaned_data.get("ghana_card_number", "")
+        normalized = raw.strip().upper()
+
+        if not GHANA_CARD_PATTERN.match(normalized):
+            raise forms.ValidationError("Invalid Ghana Card number format. Format must be GHA-XXXXXXXXX-X")
+
+        # FR-08: prevent duplicate registrations using the same Ghana Card number.
+        # The stored value is encrypted, so duplicates are detected via the
+        # deterministic hash instead of a direct field lookup.
+        card_hash = CustomUser.hash_ghana_card_number(normalized)
+        if CustomUser.objects.filter(ghana_card_number_hash=card_hash).exists():
+            raise forms.ValidationError("This Ghana Card number is already registered to an account.")
+
+        return normalized
+
     def clean(self):
         cleaned_data = super().clean()
         password = cleaned_data.get("password")
@@ -51,7 +71,7 @@ class RegisterForm(forms.ModelForm):
 
         if password != confirm_password:
             raise forms.ValidationError("Passwords do not match.")
-        
+
         return cleaned_data
 
 class ProfileForm(forms.ModelForm):

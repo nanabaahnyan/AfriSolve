@@ -4,9 +4,10 @@ from .views import (
     ApplicationCreateView, ApplicationListView, ApplicationResponseView,
     ProgressUpdateCreateView, ProgressUpdateListView,
     MyProblemsView, MessageListCreateView,
-    EscrowActiveView, EscrowProposeView, EscrowAcceptView,
+    EscrowActiveView, EscrowProposeView, EscrowAcceptView, EscrowAgreeView,
     EscrowVerifyPaymentView, EscrowReleaseView, EscrowDisputeView,
-    EscrowTeamInfoView,
+    EscrowQuitView, EscrowForfeitView, EscrowTeamInfoView,
+    paystack_webhook_view,
 )
 
 urlpatterns = [
@@ -30,7 +31,13 @@ urlpatterns = [
     path('<int:problem_id>/escrow/team-info/', EscrowTeamInfoView.as_view(), name='escrow_team_info'),
     path('<int:problem_id>/escrow/propose/', EscrowProposeView.as_view(), name='escrow_propose'),
     path('escrow/<int:pk>/accept/', EscrowAcceptView.as_view(), name='escrow_accept'),
+    path('escrow/<int:pk>/agree/', EscrowAgreeView.as_view(), name='escrow_agree'),
     path('escrow/<int:pk>/verify/', EscrowVerifyPaymentView.as_view(), name='escrow_verify'),
     path('escrow/<int:pk>/release/', EscrowReleaseView.as_view(), name='escrow_release'),
     path('escrow/<int:pk>/dispute/', EscrowDisputeView.as_view(), name='escrow_dispute'),
+    path('escrow/<int:pk>/quit/', EscrowQuitView.as_view(), name='escrow_quit'),
+    path('escrow/<int:pk>/forfeit/', EscrowForfeitView.as_view(), name='escrow_forfeit'),
+
+    # Paystack webhook (NFR-06) — server-to-server, no session auth.
+    path('paystack/webhook/', paystack_webhook_view, name='paystack_webhook'),
 ]

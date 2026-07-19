@@ -24,8 +24,7 @@ class ProblemSerializer(serializers.ModelSerializer):
         read_only_fields = ('poster', 'assigned_developer', 'status')
 
     def get_current_progress(self, obj):
-        latest = obj.progress_updates.order_by('-created_at').first()
-        return latest.percentage if latest else 0
+        return obj.current_progress
 
     def get_assigned_team_name(self, obj):
         """Return the name of the team the assigned developer belongs to (if any)."""
@@ -55,7 +54,7 @@ class MessageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Message
-        fields = ('id', 'problem', 'sender', 'sender_details', 'content', 'created_at', 'is_read', 'reply_to', 'reply_to_details')
+        fields = ('id', 'problem', 'sender', 'sender_details', 'content', 'attachment', 'created_at', 'is_read', 'reply_to', 'reply_to_details')
         read_only_fields = ('sender', 'sender_details', 'created_at', 'is_read', 'problem', 'reply_to_details')
 
     def get_reply_to_details(self, obj):
@@ -66,6 +65,11 @@ class MessageSerializer(serializers.ModelSerializer):
                 'sender_username': obj.reply_to.sender.username
             }
         return None
+
+    def validate(self, attrs):
+        if not attrs.get('content') and not attrs.get('attachment'):
+            raise serializers.ValidationError("A message needs text content or an attachment.")
+        return attrs
 
 
 class EscrowAgreementSerializer(serializers.ModelSerializer):

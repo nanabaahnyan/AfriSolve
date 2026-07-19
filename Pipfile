@@ -11,6 +11,13 @@ django-cors-headers = "*"
 psycopg-binary = "*"
 psycopg2-binary = "*"
 pillow = "*"
+cryptography = "*"
+channels = "*"
+daphne = "*"
+channels-redis = "*"
+weasyprint = "*"
+reportlab = "*"
+requests = "*"
 
 [dev-packages]
 

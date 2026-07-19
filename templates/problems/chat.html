@@ -182,19 +182,35 @@
           {% endif %}
 
           {% if escrow.status == 'agreed' or escrow.status == 'partially_funded' %}
+            <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.78rem;color:var(--accent);font-weight:700;text-decoration:underline;">📄 Download Agreement PDF</a>
+
             {% if is_poster and not escrow.poster_paid %}
-            <button onclick="handlePaystackDeposit(true, '{{ escrow.id }}', {{ escrow.poster_deposit }})" class="btn" style="background:#16a34a;color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
-              Pay 20% Deposit ({{ escrow.poster_deposit|floatformat:0 }} GHS)
-            </button>
+              {% if not escrow.poster_agreed %}
+              <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;color:var(--text-secondary);cursor:pointer;">
+                <input type="checkbox" id="agree-checkbox" onchange="handleAgreeEscrow('{{ escrow.id }}', this)">
+                I have read and digitally agree to the Project Agreement & <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
+              </label>
+              {% else %}
+              <button onclick="handlePaystackDeposit(true, '{{ escrow.id }}', {{ escrow.poster_deposit }})" class="btn" style="background:#16a34a;color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
+                Pay 20% Deposit ({{ escrow.poster_deposit|floatformat:0 }} GHS)
+              </button>
+              {% endif %}
             {% elif is_poster and escrow.poster_paid %}
             <span style="background:#f0fdf4;color:#166534;border:1px solid #4ade80;padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">✓ Your Deposit Secured</span>
             {% endif %}
 
             {% if not is_poster and not escrow.developer_paid %}
               {% if can_pay_dev_deposit %}
-              <button onclick="handlePaystackDeposit(false, '{{ escrow.id }}', {{ escrow.developer_deposit }})" class="btn" style="background:#16a34a;color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
-                Pay 20% Deposit ({{ escrow.developer_deposit|floatformat:0 }} GHS)
-              </button>
+                {% if not escrow.developer_agreed %}
+                <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;color:var(--text-secondary);cursor:pointer;">
+                  <input type="checkbox" id="agree-checkbox" onchange="handleAgreeEscrow('{{ escrow.id }}', this)">
+                  I have read and digitally agree to the Project Agreement & <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
+                </label>
+                {% else %}
+                <button onclick="handlePaystackDeposit(false, '{{ escrow.id }}', {{ escrow.developer_deposit }})" class="btn" style="background:#16a34a;color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
+                  Pay 20% Deposit ({{ escrow.developer_deposit|floatformat:0 }} GHS)
+                </button>
+                {% endif %}
               {% else %}
               <span style="background:#fffbeb;color:#92400e;border:1px solid #fbbf24;padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">
                 ⏳ Awaiting deposit by Team Lead{% if team_info.team_lead_username %} ({{ team_info.team_lead_username }}){% endif %}
@@ -202,6 +218,26 @@
               {% endif %}
             {% elif not is_poster and escrow.developer_paid %}
             <span style="background:#f0fdf4;color:#166534;border:1px solid #4ade80;padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">✓ Team Deposit Secured</span>
+            {% endif %}
+          {% endif %}
+
+          {% if escrow.status == 'agreed' or escrow.status == 'partially_funded' or escrow.status == 'fully_funded' %}{% if not escrow.forfeited_party %}
+            {% if is_poster or can_pay_dev_deposit %}
+            <button onclick="handleQuitEscrow('{{ escrow.id }}')" class="btn" style="background:none;border:1px solid #f87171;color:#dc2626;font-size:0.75rem;padding:0.4rem 1rem;">
+              🚩 Report Quit / Cancel
+            </button>
+            {% endif %}
+          {% endif %}{% endif %}
+
+          {% if escrow.forfeited_party %}
+            {% if escrow.forfeit_transfer_ref %}
+            <span style="color:#059669;font-weight:700;font-size:0.8rem;">✓ Forfeiture processed — {{ escrow.forfeited_party }}'s deposit transferred.</span>
+            {% elif is_admin %}
+            <button onclick="handleForfeitEscrow('{{ escrow.id }}')" class="btn" style="background:#dc2626;color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
+              💸 Process Forfeiture Transfer ({{ escrow.forfeited_party }})
+            </button>
+            {% else %}
+            <span style="color:#dc2626;font-weight:700;font-size:0.8rem;">⚠️ Forfeiture reported ({{ escrow.forfeited_party }}) — awaiting admin review.</span>
             {% endif %}
           {% endif %}
 
@@ -249,12 +285,14 @@
           {% elif msg.sender == request.user %}
           <div class="msg-mine" style="align-self:flex-end;">
             <div class="meta-row" style="text-align:right;">You · {{ msg.created_at|time:"H:i" }}</div>
-            <p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>
+            {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
+            {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:#fff;text-decoration:underline;font-size:0.85rem;">📎 {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
           </div>
           {% else %}
           <div class="msg-theirs" style="align-self:flex-start;">
             <div class="meta-row">{{ msg.sender.username }} · {{ msg.created_at|time:"H:i" }}</div>
-            <p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>
+            {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
+            {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:var(--accent);text-decoration:underline;font-size:0.85rem;">📎 {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
           </div>
           {% endif %}
         {% endfor %}
@@ -281,9 +319,13 @@
     <div class="chat-input-bar">
       <form id="chat-form" onsubmit="sendMessage(event)" style="display:flex;gap:0.75rem;align-items:center;">
         {% csrf_token %}
+        <label style="cursor:pointer;color:var(--text-muted);font-size:1.3rem;" title="Attach a file">
+          📎<input type="file" id="msg-attachment" style="display:none;" onchange="document.getElementById('attachment-name').textContent = this.files[0] ? this.files[0].name : '';">
+        </label>
         <input type="text" id="msg-input" placeholder="Type your message here..."
           style="flex:1;background:var(--bg-secondary);border:2px solid var(--border);border-radius:14px;padding:0.9rem 1.25rem;color:var(--text-primary);font-size:0.9rem;outline:none;transition:border-color 0.2s;"
           onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'">
+        <span id="attachment-name" style="font-size:0.75rem;color:var(--text-muted);max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
         <button type="submit" id="send-btn" class="btn btn-primary"
           style="width:3rem;height:3rem;padding:0;border-radius:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
           <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -338,10 +380,62 @@ let replyTo = null;
 document.addEventListener('DOMContentLoaded', () => {
   const end = document.getElementById('chat-end');
   if (end) end.scrollIntoView({ behavior: 'instant' });
-  
-  // Auto-refresh messages every 5 seconds
-  setInterval(refreshMessages, 5000);
+  connectChatSocket();
 });
+
+// Real-time chat over WebSockets (FR-35) via Django Channels. Falls back to
+// 5-second polling if the socket can't connect (e.g. behind a proxy that
+// blocks Upgrade requests), so chat still works either way.
+let chatSocket = null;
+let pollFallback = null;
+
+function connectChatSocket() {
+  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  chatSocket = new WebSocket(`${scheme}://${window.location.host}/ws/problems/${PROBLEM_ID}/chat/`);
+
+  chatSocket.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    appendMessageBubble(data);
+  };
+
+  chatSocket.onclose = () => {
+    if (!pollFallback) pollFallback = setInterval(refreshMessages, 5000);
+  };
+}
+
+function appendMessageBubble(msg) {
+  const container = document.getElementById('chat-messages');
+  const end = document.getElementById('chat-end');
+  const isMine = msg.sender_id === {{ request.user.id|default:0 }};
+  const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  const wrapper = document.createElement('div');
+
+  if (msg.content && msg.content.startsWith('SYSTEM:')) {
+    wrapper.className = 'msg-system';
+    wrapper.innerHTML = `<div class="bubble-inner">
+      <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;">📢 System Notification</div>
+      ${escapeHtml(msg.content.slice(7))}
+      <div style="font-size:0.7rem;opacity:0.6;margin-top:0.35rem;">${time}</div>
+    </div>`;
+  } else {
+    wrapper.className = isMine ? 'msg-mine' : 'msg-theirs';
+    wrapper.style.alignSelf = isMine ? 'flex-end' : 'flex-start';
+    let inner = `<div class="meta-row" ${isMine ? 'style="text-align:right;"' : ''}>${isMine ? 'You' : escapeHtml(msg.sender_username)} · ${time}</div>`;
+    if (msg.content) inner += `<p style="white-space:pre-wrap;margin:0;">${escapeHtml(msg.content)}</p>`;
+    if (msg.attachment_url) inner += `<a href="${msg.attachment_url}" target="_blank" style="color:${isMine ? '#fff' : 'var(--accent)'};text-decoration:underline;font-size:0.85rem;">📎 Attachment</a>`;
+    wrapper.innerHTML = inner;
+  }
+
+  container.insertBefore(wrapper, end);
+  end.scrollIntoView({ behavior: 'smooth' });
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
 
 async function refreshMessages() {
   try {
@@ -358,26 +452,33 @@ async function refreshMessages() {
 async function sendMessage(e) {
   e.preventDefault();
   const input = document.getElementById('msg-input');
+  const fileInput = document.getElementById('msg-attachment');
   const content = input.value.trim();
-  if (!content) return;
+  const file = fileInput.files[0];
+  if (!content && !file) return;
 
   const btn = document.getElementById('send-btn');
   btn.disabled = true;
 
-  const payload = { content };
-  if (replyTo) payload.reply_to = replyTo.id;
+  const formData = new FormData();
+  formData.append('content', content);
+  if (file) formData.append('attachment', file);
+  if (replyTo) formData.append('reply_to', replyTo.id);
 
   try {
     const res = await fetch(`/api/problems/${PROBLEM_ID}/messages/`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+      headers: { 'X-CSRFToken': CSRF },
       credentials: 'same-origin',
-      body: JSON.stringify(payload),
+      body: formData,
     });
     if (res.ok) {
       input.value = '';
+      fileInput.value = '';
+      document.getElementById('attachment-name').textContent = '';
       cancelReply();
-      location.reload();
+      // No reload needed — the new message arrives back over the WebSocket
+      // (or the polling fallback) and gets appended by appendMessageBubble.
     }
   } catch(e) { console.error(e); }
   finally { btn.disabled = false; }
@@ -429,6 +530,37 @@ async function handleDisputeEscrow(escrowId) {
   else alert('Failed to file dispute.');
 }
 
+async function handleAgreeEscrow(escrowId, checkbox) {
+  if (!checkbox.checked) return;
+  const res = await fetch(`/api/problems/escrow/${escrowId}/agree/`, {
+    method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
+  });
+  if (res.ok) location.reload();
+  else { alert('Failed to record agreement.'); checkbox.checked = false; }
+}
+
+async function handleQuitEscrow(escrowId) {
+  const reason = prompt('Why are you quitting/cancelling this project? (Your 20% deposit may be forfeited to the other party.)');
+  if (reason === null) return;
+  const res = await fetch(`/api/problems/escrow/${escrowId}/quit/`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+    credentials: 'same-origin',
+    body: JSON.stringify({ reason }),
+  });
+  if (res.ok) location.reload();
+  else { const d = await res.json(); alert(d.error || 'Failed to report quitting.'); }
+}
+
+async function handleForfeitEscrow(escrowId) {
+  if (!confirm('Process the Paystack Transfer to forfeit this deposit to the remaining party?')) return;
+  const res = await fetch(`/api/problems/escrow/${escrowId}/forfeit/`, {
+    method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
+  });
+  if (res.ok) { alert('Forfeiture transfer processed!'); location.reload(); }
+  else { const d = await res.json(); alert(d.error || 'Failed to process forfeiture.'); }
+}
+
 function handlePaystackDeposit(isPoster, escrowId, amount) {
   if (typeof PaystackPop === 'undefined') {
     const s = document.createElement('script');
@@ -441,12 +573,15 @@ function handlePaystackDeposit(isPoster, escrowId, amount) {
 }
 
 function openPaystack(isPoster, escrowId, amount) {
+  const party = isPoster ? 'poster' : 'developer';
   const handler = PaystackPop.setup({
-    key: 'pk_test_afrisolve_mock_public_key_8888',
+    key: '{{ paystack_public_key }}',
     email: '{{ request.user.email }}',
     amount: Math.round(parseFloat(amount) * 100),
     currency: 'GHS',
-    ref: `mock_${Date.now()}_{{ request.user.id }}`,
+    // Structured so the Paystack webhook (NFR-06) can identify which escrow/party
+    // a charge.success event belongs to, since we don't call Initialize Transaction server-side.
+    ref: `escrow_${escrowId}_${party}_${Date.now()}_{{ request.user.id }}`,
     callback: async (response) => {
       const res = await fetch(`/api/problems/escrow/${escrowId}/verify/`, {
         method: 'PATCH',

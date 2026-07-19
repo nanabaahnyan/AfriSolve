@@ -3,7 +3,7 @@ from django.utils import timezone
 from datetime import timedelta
 from django.db import transaction
 from problems.models import EscrowAgreement, Message, Problem
-from notifications.models import Notification
+from notifications.utils import notify
 import logging
 
 logger = logging.getLogger(__name__)
@@ -50,13 +50,13 @@ class Command(BaseCommand):
 
                     # 4. Notify Developer
                     if problem.assigned_developer:
-                        Notification.objects.create(
+                        notify(
                             user=problem.assigned_developer,
                             message=f"System Alert: The 7-day review clock for '{problem.title}' has expired. Your security deposit and project escrow has been auto-released."
                         )
 
                     # 5. Notify Poster
-                    Notification.objects.create(
+                    notify(
                         user=problem.poster,
                         message=f"System Alert: Escrow for '{problem.title}' was automatically released to the developer as the 7-day review period expired."
                     )

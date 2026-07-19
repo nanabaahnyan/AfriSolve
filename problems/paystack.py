@@ -81,3 +81,44 @@ def verify_paystack_payment(reference, expected_amount_ghs):
             'status': False,
             'message': f"Connection to Paystack failed: {str(e)}"
         }
+
+
+def transfer_forfeited_funds(recipient_user, amount_ghs, reason):
+    """FR-26/27/43: pay out a forfeited deposit to the remaining party via the
+    Paystack Transfer API. Mirrors verify_paystack_payment's mock/live split so
+    this works out of the box in development without live Paystack credentials.
+    """
+    secret_key = getattr(settings, 'PAYSTACK_SECRET_KEY', 'sk_test_mock_afrisolve_secret_key_9999')
+
+    if secret_key.startswith('sk_test_mock'):
+        fake_ref = f"mock_transfer_{recipient_user.id}_{int(__import__('time').time())}"
+        logger.info(f"[PAYSTACK MOCK] Simulating transfer of {amount_ghs} GHS to {recipient_user.username}: {reason}")
+        return {'status': True, 'transfer_code': fake_ref, 'message': 'Mock transfer successful'}
+
+    # Real Paystack Transfer API: create a transfer recipient then initiate the transfer.
+    # NOTE: production use requires the user's actual bank/mobile-money details on file;
+    # this integrates the API call shape per SRS 4.2 but the recipient-detail collection
+    # step is intentionally out of scope (SRS lists automated bank verification as such).
+    headers = {
+        "Authorization": f"Bearer {secret_key}",
+        "Content-Type": "application/json",
+    }
+    try:
+        response = requests.post(
+            "https://api.paystack.co/transfer",
+            headers=headers,
+            json={
+                "source": "balance",
+                "amount": int(float(amount_ghs) * 100),
+                "recipient": getattr(recipient_user, 'paystack_recipient_code', None),
+                "reason": reason,
+            },
+            timeout=10,
+        )
+        result = response.json()
+        if response.status_code == 200 and result.get('status'):
+            return {'status': True, 'transfer_code': result['data'].get('transfer_code'), 'message': 'Transfer initiated'}
+        return {'status': False, 'message': result.get('message', 'Paystack transfer failed')}
+    except requests.exceptions.RequestException as e:
+        logger.error(f"HTTP request exception during Paystack transfer: {e}")
+        return {'status': False, 'message': f"Connection to Paystack failed: {str(e)}"}

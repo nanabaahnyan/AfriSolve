@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import Team, TeamMembership, TeamInvitation
 from .serializers import TeamSerializer, TeamMembershipSerializer, TeamInvitationSerializer
 from users.models import CustomUser
-from notifications.models import Notification
+from notifications.utils import notify
 
 
 def user_in_active_team(user):
@@ -76,7 +76,7 @@ class TeamListCreateView(generics.ListCreateAPIView):
         # Create invitations for each proposed member
         for member in members:
             TeamInvitation.objects.create(team=team, invitee=member)
-            Notification.objects.create(
+            notify(
                 user=member,
                 message=f"🤝 {user.username} has invited you to join the team '{team.name}'. Go to your dashboard to accept or decline."
             )
@@ -89,7 +89,7 @@ class TeamListCreateView(generics.ListCreateAPIView):
             TeamMembership.objects.create(team=team, developer=user, role='Team Lead')
             # Notify admin
             for admin in CustomUser.objects.filter(role='admin'):
-                Notification.objects.create(
+                notify(
                     user=admin,
                     message=f"📋 A new solo team '{team.name}' by {user.username} is awaiting your approval."
                 )
@@ -135,7 +135,7 @@ class TeamInvitationResponseView(views.APIView):
             invitation.save()
 
             # Notify team leader
-            Notification.objects.create(
+            notify(
                 user=invitation.team.leader,
                 message=f"✅ {request.user.username} accepted your invitation to join '{invitation.team.name}'."
             )
@@ -155,13 +155,13 @@ class TeamInvitationResponseView(views.APIView):
 
                 # Notify admin
                 for admin in CustomUser.objects.filter(role='admin'):
-                    Notification.objects.create(
+                    notify(
                         user=admin,
                         message=f"📋 Team '{team.name}' has all members confirmed and is awaiting your approval."
                     )
 
                 # Notify leader
-                Notification.objects.create(
+                notify(
                     user=team.leader,
                     message=f"🎉 All members accepted! Team '{team.name}' is now pending admin approval."
                 )
@@ -172,7 +172,7 @@ class TeamInvitationResponseView(views.APIView):
             invitation.save()
 
             # Notify team leader
-            Notification.objects.create(
+            notify(
                 user=invitation.team.leader,
                 message=f"❌ {request.user.username} declined your invitation to join '{invitation.team.name}'."
             )
@@ -228,7 +228,7 @@ class TeamAdminApprovalView(views.APIView):
             all_members = [team.leader] + [i.invitee for i in team.invitations.filter(status='accepted')]
             for member in all_members:
                 role_label = 'Team Lead' if member == team.leader else 'Member'
-                Notification.objects.create(
+                notify(
                     user=member,
                     message=f"🏆 Your team '{team.name}' has been approved by the admin! Your role: {role_label}."
                 )
@@ -238,7 +238,7 @@ class TeamAdminApprovalView(views.APIView):
             team.save()
 
             # Notify leader
-            Notification.objects.create(
+            notify(
                 user=team.leader,
                 message=f"❌ Your team '{team.name}' was rejected by the admin."
             )
@@ -343,7 +343,7 @@ def team_create_view(request):
                 # Create invitations
                 for member in members:
                     TeamInvitation.objects.create(team=team, invitee=member)
-                    Notification.objects.create(
+                    notify(
                         user=member,
                         message=f"🤝 {user.username} has invited you to join the team '{team.name}'. Go to your dashboard to accept or decline."
                     )
@@ -355,7 +355,7 @@ def team_create_view(request):
                     
                     # Notify admin
                     for admin in CustomUser.objects.filter(role='admin'):
-                        Notification.objects.create(
+                        notify(
                             user=admin,
                             message=f"📋 A new solo team '{team.name}' by {user.username} is awaiting approval."
                         )

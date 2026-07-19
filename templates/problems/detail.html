@@ -48,6 +48,17 @@
     </div>
     {% endif %}
 
+    {% if problem.attachments.all %}
+    <div style="margin-bottom:2rem;">
+      <h4 style="font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;">📎 Attachments</h4>
+      <div style="display:flex;flex-direction:column;gap:0.4rem;">
+        {% for att in problem.attachments.all %}
+        <a href="{{ att.file.url }}" target="_blank" style="color:var(--accent);font-size:0.9rem;">{{ att.file.name|cut:"problem_attachments/" }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <!-- Action Section -->
     <div style="border-top:1px solid var(--border);padding-top:2rem;">
       {% if request.user.is_authenticated %}
@@ -56,7 +67,11 @@
             You posted this problem.
           </p>
         {% elif request.user.role == 'developer' and problem.status == 'open' %}
-          {% if user_has_applied %}
+          {% if not request.user.is_verified %}
+            <p style="color:var(--warning);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:12px;font-weight:600;">
+              ⏳ Your Ghana Card is still pending admin verification. You'll be able to apply once it's approved.
+            </p>
+          {% elif user_has_applied %}
             <p style="color:var(--text-muted);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:12px;font-weight:600;">
               ✅ Your application has been submitted. We'll notify you when there's an update.
             </p>
@@ -72,6 +87,17 @@
               <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:1.5rem;color:var(--text-primary);">Submit Your Proposal</h3>
               <form method="post">
                 {% csrf_token %}
+                {% if led_teams %}
+                <div class="form-group">
+                  <label class="form-label">Apply as</label>
+                  <select name="team_id" class="form-control">
+                    <option value="">Myself (individually)</option>
+                    {% for team in led_teams %}
+                    <option value="{{ team.id }}">My team — {{ team.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                {% endif %}
                 <div class="form-group">
                   <label class="form-label">Estimated Duration</label>
                   <input type="text" name="estimated_duration" required placeholder="E.g., 3 weeks, 2 months" class="form-control">
