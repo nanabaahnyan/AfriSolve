@@ -16,11 +16,27 @@ class Problem(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
     poster = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='posted_problems')
     assigned_developer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_problems')
+    started_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.title
+
+    @property
+    def current_progress(self):
+        latest = self.progress_updates.order_by('-created_at').first()
+        return latest.percentage if latest else 0
+
+
+class ProblemAttachment(models.Model):
+    """Files attached to a problem at posting time (FR-09)."""
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='attachments')
+    file = models.FileField(upload_to='problem_attachments/')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Attachment for {self.problem.title}"
 
 
 class Application(models.Model):
@@ -32,13 +48,16 @@ class Application(models.Model):
 
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='applications')
     developer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='applications')
+    # Set when a team leader applies on behalf of their whole team (FR-17).
+    team = models.ForeignKey('teams.Team', on_delete=models.SET_NULL, null=True, blank=True, related_name='applications')
     estimated_duration = models.CharField(max_length=100)
     message = models.TextField(blank=True, null=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.developer.username} -> {self.problem.title}"
+        who = f"Team '{self.team.name}'" if self.team else self.developer.username
+        return f"{who} -> {self.problem.title}"
 
 class ProgressUpdate(models.Model):
     PROGRESS_CHOICES = (
@@ -52,6 +71,7 @@ class ProgressUpdate(models.Model):
     developer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     percentage = models.IntegerField(choices=PROGRESS_CHOICES, default=0)
     note = models.TextField()
+    attachment = models.FileField(upload_to='progress_attachments/', blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -62,7 +82,8 @@ class Message(models.Model):
     """Project-scoped chat between poster and the assigned developer/team."""
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='messages')
     sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sent_messages')
-    content = models.TextField()
+    content = models.TextField(blank=True)
+    attachment = models.FileField(upload_to='chat_attachments/', blank=True, null=True)
     reply_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='replies')
     created_at = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)
@@ -82,6 +103,8 @@ class EscrowAgreement(models.Model):
         ('fully_funded', 'Fully Funded / Active'),
         ('completed', 'Completed & Released'),
         ('disputed', 'Disputed'),
+        ('forfeited_by_developer', 'Forfeited by Developer'),
+        ('forfeited_by_poster', 'Forfeited by Poster'),
         ('cancelled', 'Cancelled'),
     )
 
@@ -93,11 +116,30 @@ class EscrowAgreement(models.Model):
     developer_paid = models.BooleanField(default=False)
     poster_tx_ref = models.CharField(max_length=100, blank=True, null=True, unique=True)
     developer_tx_ref = models.CharField(max_length=100, blank=True, null=True, unique=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='proposed')
+    status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='proposed')
     proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='proposed_escrows')
     completed_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    # FR-25: both parties must digitally agree to the PDF project agreement
+    # (cost, timeline, deliverables, forfeiture terms) before they may pay.
+    poster_agreed = models.BooleanField(default=False)
+    developer_agreed = models.BooleanField(default=False)
+    poster_agreed_at = models.DateTimeField(blank=True, null=True)
+    developer_agreed_at = models.DateTimeField(blank=True, null=True)
+
+    # FR-28: platform escrow management fee (2-5%), captured at proposal time
+    # so later changes to the site-wide default don't retroactively change it.
+    platform_fee_percent = models.DecimalField(max_digits=4, decimal_places=2, default=0)
+
+    # FR-26/27/43: forfeiture bookkeeping for the party who quit/abandoned.
+    forfeited_party = models.CharField(
+        max_length=20, blank=True, null=True,
+        choices=(('poster', 'Poster'), ('developer', 'Developer')),
+    )
+    forfeit_reason = models.TextField(blank=True, null=True)
+    forfeit_transfer_ref = models.CharField(max_length=100, blank=True, null=True)
 
     def save(self, *args, **kwargs):
         # Auto-calculate 20% deposits
@@ -107,7 +149,17 @@ class EscrowAgreement(models.Model):
             agreed = decimal.Decimal(str(self.agreed_cost))
             self.poster_deposit = agreed * decimal.Decimal('0.20')
             self.developer_deposit = agreed * decimal.Decimal('0.20')
+        if not self.platform_fee_percent:
+            self.platform_fee_percent = settings.ESCROW_PLATFORM_FEE_PERCENT
         super().save(*args, **kwargs)
+
+    def fee_amount(self, deposit_amount):
+        import decimal
+        return (decimal.Decimal(str(deposit_amount)) * (self.platform_fee_percent / decimal.Decimal('100'))).quantize(decimal.Decimal('0.01'))
+
+    def net_payout(self, deposit_amount):
+        import decimal
+        return decimal.Decimal(str(deposit_amount)) - self.fee_amount(deposit_amount)
 
     def __str__(self):
         return f"Escrow for {self.problem.title} - {self.status} ({self.agreed_cost} GHS)"

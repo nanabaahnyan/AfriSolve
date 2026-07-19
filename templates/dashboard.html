@@ -42,6 +42,95 @@
     </div>
 </div>
 
+<!-- Analytics (FR-45) -->
+<div class="stats-grid" style="margin-top: 1rem;">
+    <div class="stat-card">
+        <div style="font-size: 2rem;">📈</div>
+        <div class="stat-value">{{ completion_rate }}%</div>
+        <div class="stat-label">Completion Rate</div>
+    </div>
+    <div class="stat-card">
+        <div style="font-size: 2rem;">👨‍💻</div>
+        <div class="stat-value">{{ active_developers_count }}</div>
+        <div class="stat-label">Active Developers</div>
+    </div>
+    <div class="stat-card">
+        <div style="font-size: 2rem;">💰</div>
+        <div class="stat-value">{{ total_escrow_volume|floatformat:0 }} GHS</div>
+        <div class="stat-label">Total Escrow Volume</div>
+    </div>
+    <div class="stat-card">
+        <div style="font-size: 2rem;">🪪</div>
+        <div class="stat-value">{{ pending_verifications|length }}</div>
+        <div class="stat-label">Ghana Cards Pending</div>
+    </div>
+</div>
+
+{% if problems_by_region %}
+<div class="card" style="padding: 1.5rem 2rem; margin-top: 1.5rem;">
+    <h3 style="font-size: 1.1rem; margin-bottom: 1rem;">Problems by Region</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
+        {% for region in problems_by_region %}
+        <span class="badge badge-open" style="font-size: 0.85rem;">{{ region.location }} — {{ region.count }}</span>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Ghana Card Verification Queue (FR-04/FR-07) -->
+<div class="card" style="padding: 0; margin-top: 2rem;">
+    <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
+        <div>
+            <h3 style="font-size: 1.3rem;">Ghana Card Verification</h3>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">Review pending identity verifications</p>
+        </div>
+        <a href="{% url 'verification_queue' %}" class="btn btn-primary">
+            {{ pending_verifications|length }} Pending — Review
+        </a>
+    </div>
+</div>
+
+<!-- Escrow Management (FR-42) -->
+<div class="card" style="padding: 0; margin-top: 2rem;">
+    <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
+        <div>
+            <h3 style="font-size: 1.3rem;">Escrow Management</h3>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">All active deposits, amounts, and status</p>
+        </div>
+        <span class="badge badge-assigned">{{ active_escrows|length }} Active</span>
+    </div>
+    <div class="table-responsive">
+        {% if active_escrows %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Project</th>
+                    <th>Agreed Cost</th>
+                    <th>Poster Deposit</th>
+                    <th>Developer Deposit</th>
+                    <th>Status</th>
+                    <th style="text-align: right;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for escrow in active_escrows %}
+                <tr>
+                    <td>{{ escrow.problem.title }}</td>
+                    <td>{{ escrow.agreed_cost|floatformat:0 }} GHS</td>
+                    <td>{{ escrow.poster_deposit|floatformat:0 }} GHS {% if escrow.poster_paid %}🟢{% else %}🟡{% endif %}</td>
+                    <td>{{ escrow.developer_deposit|floatformat:0 }} GHS {% if escrow.developer_paid %}🟢{% else %}🟡{% endif %}</td>
+                    <td><span class="badge badge-assigned">{{ escrow.get_status_display }}</span>{% if escrow.forfeited_party %} <span class="badge" style="background:#fee2e2;color:#991b1b;">Forfeit: {{ escrow.forfeited_party }}</span>{% endif %}</td>
+                    <td style="text-align: right;"><a href="{% url 'problems:chat' escrow.problem.id %}" style="font-weight: bold; color: var(--primary); text-decoration: none;">Manage →</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div style="text-align: center; padding: 3rem; color: var(--text-muted); font-style: italic;">No active escrow agreements.</div>
+        {% endif %}
+    </div>
+</div>
+
 <!-- Admin Explorer Card (Dynamic AJAX loading) -->
 <div class="card" id="admin-explorer-card" style="display: none; padding: 0;">
     <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 2rem; border-bottom: 2px solid var(--border); background-color: var(--background);">
@@ -241,10 +330,10 @@
                     <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 0.5rem;">
                         <button onclick="toggleProgressForm({{ project.id }})" class="btn btn-secondary" style="padding: 0.4rem 1rem; font-size: 0.85rem;">Update Progress</button>
                         
-                        <form id="progress-form-{{ project.id }}" style="display: none; margin-top: 1rem; background-color: var(--background); padding: 1.5rem; border-radius: var(--radius-md);" method="POST" action="{% url 'problems:progress_create' %}">
+                        <form id="progress-form-{{ project.id }}" style="display: none; margin-top: 1rem; background-color: var(--background); padding: 1.5rem; border-radius: var(--radius-md);" method="POST" enctype="multipart/form-data" action="{% url 'problems:progress_create' %}">
                             {% csrf_token %}
                             <input type="hidden" name="problem" value="{{ project.id }}">
-                            
+
                             <div class="form-group">
                                 <label class="form-label">Completion Status</label>
                                 <select name="percentage" class="form-control">
@@ -258,6 +347,10 @@
                             <div class="form-group">
                                 <label class="form-label">Progress Note</label>
                                 <textarea name="note" required class="form-control" rows="3" placeholder="Explain what milestones were reached..."></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Attachment (optional)</label>
+                                <input type="file" name="attachment" class="form-control">
                             </div>
                             <button type="submit" class="btn btn-primary">Submit Progress Log</button>
                         </form>

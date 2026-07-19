@@ -16,7 +16,8 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.urls import path, include
+from django.http import Http404
+from django.urls import path, re_path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from users.views import (
@@ -25,9 +26,17 @@ from users.views import (
     faq_view, terms_view, privacy_view
 )
 
+
+def _deny_private_media(request, path):
+    """Ghana Card images live under media/private/ and must only ever be
+    reachable through the access-controlled `ghana_card_image` view (NFR-05),
+    never served directly as static files even in development."""
+    raise Http404()
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
-    
+
     # Template Frontend Routes
     path("", home_view, name="home"),
     path("login/", login_view, name="login"),
@@ -51,5 +60,8 @@ urlpatterns = [
     path("api/problems/", include("problems.urls")),
     path("api/teams/", include("teams.urls")),
     path("api/notifications/", include("notifications.urls")),
+
+    # Must precede the blanket media static() route below.
+    re_path(r'^media/private/.*$', _deny_private_media),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 

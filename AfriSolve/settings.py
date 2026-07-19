@@ -10,7 +10,13 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
+import mimetypes
+
+mimetypes.add_type("text/css", ".css", True)
+mimetypes.add_type("application/javascript", ".js", True)
+
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,17 +26,29 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-jaqq(x++zadcot%#5@tnpl9vxzh3(7r*az(kj@jy23ow2u4wc!"
+# Falls back to the historical dev-only key so existing local setups keep working;
+# ALWAYS set DJANGO_SECRET_KEY in production (NFR-07).
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    "django-insecure-jaqq(x++zadcot%#5@tnpl9vxzh3(7r*az(kj@jy23ow2u4wc!",
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
 
-ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "testserver,localhost,127.0.0.1").split(",")
+    if h.strip()
+]
 
 
 # Application definition
 
 INSTALLED_APPS = [
+    # Must be listed before django.contrib.staticfiles so `manage.py runserver`
+    # serves both HTTP and WebSocket traffic through the ASGI stack (FR-35).
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -40,11 +58,29 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
     "corsheaders",
+    "channels",
     "users",
     "problems",
     "teams",
     "notifications",
 ]
+
+ASGI_APPLICATION = "AfriSolve.asgi.application"
+
+# Real-time chat (FR-35). Falls back to an in-process layer for local dev;
+# set REDIS_URL in production (Render) to fan messages out across workers.
+_REDIS_URL = os.environ.get("REDIS_URL")
+if _REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [_REDIS_URL]},
+        }
+    }
+else:
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
+    }
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
@@ -83,11 +119,11 @@ WSGI_APPLICATION = "AfriSolve.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": "afrisolvehub",
-        "USER": "postgres",
-        "PASSWORD": "nanaba123@_#",
-        "HOST": "localhost",
-        "PORT": "5432",
+        "NAME": os.environ.get("DB_NAME", "afrisolvehub"),
+        "USER": os.environ.get("DB_USER", "postgres"),
+        "PASSWORD": os.environ.get("DB_PASSWORD", "nanaba123@_#"),
+        "HOST": os.environ.get("DB_HOST", "localhost"),
+        "PORT": os.environ.get("DB_PORT", "5432"),
     }
 }
 
@@ -148,3 +184,50 @@ CORS_ALLOWED_ORIGINS = [
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Production file storage (Cloudinary) — SRS 4.3 keeps local filesystem for
+# development and only switches to Cloudinary when it's actually configured.
+CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL")
+if CLOUDINARY_URL:
+    INSTALLED_APPS += ["cloudinary_storage", "cloudinary"]
+    DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
+
+# Ghana Card encryption (FR-03/NFR-04). MUST be set via env in production —
+# rotating it makes previously-encrypted card numbers unrecoverable, so this
+# dev-only fallback exists purely so `manage.py` works out of the box locally.
+GHANA_CARD_ENCRYPTION_KEY = os.environ.get(
+    "GHANA_CARD_ENCRYPTION_KEY",
+    "OqCq0AoD3wT8pMEp6_qQNpghUmdGORBKhXamoKM-2ZU=",
+)
+
+# Email (FR-40). Defaults to printing emails to the console in development;
+# set these env vars in production to send through a real SMTP provider.
+if DEBUG and not os.environ.get("EMAIL_HOST"):
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True") == "True"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "AfriSolve Hub <no-reply@afrisolve.hub>")
+
+# Paystack (4.2). A `sk_test_mock_*` secret key drives the built-in mock
+# verification/transfer flow used for local development (see problems/paystack.py).
+PAYSTACK_SECRET_KEY = os.environ.get("PAYSTACK_SECRET_KEY", "sk_test_mock_afrisolve_secret_key_9999")
+PAYSTACK_PUBLIC_KEY = os.environ.get("PAYSTACK_PUBLIC_KEY", "pk_test_afrisolve_mock_public_key_8888")
+PAYSTACK_WEBHOOK_SECRET = os.environ.get("PAYSTACK_WEBHOOK_SECRET", PAYSTACK_SECRET_KEY)
+
+# Escrow management fee deducted from each 20% deposit (FR-28), 2-5% per SRS.
+ESCROW_PLATFORM_FEE_PERCENT = float(os.environ.get("ESCROW_PLATFORM_FEE_PERCENT", "3"))
+
+# HTTPS/production hardening (NFR-07). Left off in DEBUG so local HTTP dev keeps working.
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

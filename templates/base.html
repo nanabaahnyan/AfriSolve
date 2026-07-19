@@ -11,11 +11,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
     
-    <!-- Custom Theme CSS -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <!-- Custom Theme CSS with cache busting -->
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.0.2">
     
-    <!-- Theme Toggle Initializer -->
-    <script src="{% static 'js/theme.js' %}"></script>
+    <!-- Theme Toggle Initializer with cache busting -->
+    <script src="{% static 'js/theme.js' %}?v=1.0.2"></script>
     
     {% block extra_head %}{% endblock %}
 </head>

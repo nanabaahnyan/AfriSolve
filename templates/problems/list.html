@@ -17,6 +17,16 @@
         <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
         {% endfor %}
       </select>
+      <input type="text" name="location" value="{{ selected_location }}" placeholder="Location..."
+        style="background:var(--card-bg);border:1.5px solid var(--border);color:var(--text-primary);border-radius:10px;padding:0.55rem 1rem;font-size:0.9rem;width:140px;">
+      <input type="date" name="date_from" value="{{ date_from }}" title="Posted from"
+        style="background:var(--card-bg);border:1.5px solid var(--border);color:var(--text-primary);border-radius:10px;padding:0.5rem 0.75rem;font-size:0.85rem;">
+      <input type="date" name="date_to" value="{{ date_to }}" title="Posted to"
+        style="background:var(--card-bg);border:1.5px solid var(--border);color:var(--text-primary);border-radius:10px;padding:0.5rem 0.75rem;font-size:0.85rem;">
+      <button type="submit" class="btn btn-secondary" style="white-space:nowrap;">Filter</button>
+      {% if selected_category or selected_location or date_from or date_to %}
+      <a href="{% url 'problems:list' %}" class="btn btn-secondary" style="white-space:nowrap;">Clear</a>
+      {% endif %}
       {% if request.user.is_authenticated and request.user.role == 'poster' %}
       <a href="{% url 'problems:post' %}" class="btn btn-primary" style="white-space:nowrap;">
         + Post Problem

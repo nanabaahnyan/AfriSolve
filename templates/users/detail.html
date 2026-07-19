@@ -41,7 +41,9 @@
             <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:12px;border:1px solid var(--border);">
               <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Member Details</div>
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Joined: {{ profile_user.date_joined|date:"N j, Y" }}</p>
+              {% if can_view_card_number %}
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Card No: {{ profile_user.ghana_card_number|default:"N/A" }}</p>
+              {% endif %}
               <p style="color:var(--text-primary);font-size:0.9rem;">Active Projects: {{ active_count }}</p>
             </div>
             <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:12px;border:1px solid var(--border);">
@@ -50,15 +52,16 @@
             </div>
           </div>
 
-          <!-- Ghana Card Images -->
+          <!-- Ghana Card Images (NFR-05: admin-only, access logged) -->
+          {% if can_view_ghana_card %}
           <div style="border-top:1px solid var(--border);padding-top:1.5rem;">
-            <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:1rem;">Identity Verification (Ghana Card)</div>
+            <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:1rem;">Identity Verification (Ghana Card) — Admin Only, Access Logged</div>
             <div class="grid-2" style="gap:1.5rem;">
               <div>
                 <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Front View</p>
                 <div style="border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
                   {% if profile_user.ghana_card_front %}
-                  <img src="{{ profile_user.ghana_card_front.url }}" alt="Front" style="width:100%;height:100%;object-fit:contain;">
+                  <img src="{% url 'ghana_card_image' profile_user.id 'front' %}" alt="Front" style="width:100%;height:100%;object-fit:contain;">
                   {% else %}
                   <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No image uploaded</span>
                   {% endif %}
@@ -68,7 +71,7 @@
                 <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Back View</p>
                 <div style="border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
                   {% if profile_user.ghana_card_back %}
-                  <img src="{{ profile_user.ghana_card_back.url }}" alt="Back" style="width:100%;height:100%;object-fit:contain;">
+                  <img src="{% url 'ghana_card_image' profile_user.id 'back' %}" alt="Back" style="width:100%;height:100%;object-fit:contain;">
                   {% else %}
                   <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No image uploaded</span>
                   {% endif %}
@@ -76,6 +79,7 @@
               </div>
             </div>
           </div>
+          {% endif %}
 
           {% if request.user.is_staff or request.user.role == 'admin' %}
           <div style="margin-top:1.5rem;display:flex;justify-content:flex-end;">
