@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement, ProblemAttachment
 from .serializers import ProblemSerializer, ApplicationSerializer, ProgressUpdateSerializer, MessageSerializer, EscrowAgreementSerializer
-from .authz import get_problem_team, is_authorized_for_chat
+from .authz import get_problem_team, is_authorized_for_chat, get_chat_participants
 
 class ProblemListCreateView(generics.ListCreateAPIView):
     queryset = Problem.objects.all().order_by('-created_at')
@@ -143,7 +143,19 @@ class MessageListCreateView(generics.ListCreateAPIView):
         user = self.request.user
 
         if is_authorized_for_chat(problem, user):
-            serializer.save(sender=user, problem=problem)
+            message = serializer.save(sender=user, problem=problem)
+
+            # FR-39/40: notify everyone else in the chat about the new message.
+            if message.content and not message.content.startswith('SYSTEM:'):
+                from notifications.utils import notify
+                preview = message.content if len(message.content) <= 80 else message.content[:77] + '...'
+                for recipient in get_chat_participants(problem):
+                    if recipient != user:
+                        notify(
+                            recipient,
+                            f"💬 New message from {user.username} on '{problem.title}': {preview}",
+                            subject=f"AfriSolve Hub: New message on '{problem.title}'",
+                        )
         else:
             raise PermissionDenied("You are not authorized to send messages for this project.")
 
@@ -412,6 +424,10 @@ class EscrowVerifyPaymentView(generics.UpdateAPIView):
 
 
 class EscrowReleaseView(generics.UpdateAPIView):
+    """FR-32: the poster's sign-off on delivery. Per SRS design constraint
+    2.5 ("admin-mediated escrow release always") and FR-33, this does NOT
+    move any money itself — it flags the escrow for an admin to actually
+    release via EscrowAdminReleaseView below."""
     queryset = EscrowAgreement.objects.all()
     serializer_class = EscrowAgreementSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -420,41 +436,96 @@ class EscrowReleaseView(generics.UpdateAPIView):
         escrow = self.get_object()
         user = request.user
         problem = escrow.problem
-        
-        # Only the problem poster or admin can release the escrow
+
+        # Only the problem poster or admin can sign off on delivery
         if user != problem.poster and not user.is_staff:
-            return Response({"error": "Only the project poster can release the escrow."}, status=status.HTTP_403_FORBIDDEN)
-            
+            return Response({"error": "Only the project poster can approve delivery."}, status=status.HTTP_403_FORBIDDEN)
+
         if escrow.status != 'fully_funded':
-            return Response({"error": "Only fully funded escrows can be released."}, status=status.HTTP_400_BAD_REQUEST)
-            
+            return Response({"error": "Only fully funded escrows can be approved for release."}, status=status.HTTP_400_BAD_REQUEST)
+
         from django.utils import timezone
-        escrow.status = 'completed'
-        escrow.completed_at = timezone.now()
+        escrow.status = 'pending_release'
+        escrow.poster_signed_off_at = timezone.now()
         escrow.save()
-        
-        # Update problem status
-        problem.status = 'completed'
-        problem.save()
-        
-        # FR-28: platform escrow management fee, shown transparently in the payout.
-        dev_net = escrow.net_payout(escrow.developer_deposit)
 
         # Post system message
         Message.objects.create(
             problem=problem,
             sender=user,
-            content=f"SYSTEM: {user.username} approved the deliverables and released the Escrow! The developer's 20% security deposit ({dev_net} GHS after the {escrow.platform_fee_percent}% platform fee) is dispatched. Poster, please pay the remaining 80% balance ({float(escrow.agreed_cost) * 0.8} GHS) to finish the contract."
+            content=f"SYSTEM: {user.username} approved the deliverables. An AfriSolve administrator has been notified to release the developer's escrowed deposit."
         )
 
-        # Notify developer
+        # FR-33: notify admins to release the escrowed funds.
         from notifications.utils import notify
-        if problem.assigned_developer:
+        from users.models import CustomUser
+        for admin in CustomUser.objects.filter(role='admin'):
             notify(
-                problem.assigned_developer,
-                f"Congratulations! The poster has approved project '{problem.title}' and released your escrow and payout ({dev_net} GHS after fees).",
-                subject="AfriSolve Hub: Escrow released",
+                admin,
+                f"✅ {user.username} approved delivery on '{problem.title}'. Please release the developer's escrowed deposit.",
+                subject="AfriSolve Hub: Escrow release needed",
             )
+
+        return Response(EscrowAgreementSerializer(escrow).data)
+
+
+class EscrowAdminReleaseView(generics.UpdateAPIView):
+    """FR-33/FR-28: admin-triggered release of the developer's 20% deposit
+    (net of the platform fee) via the real Paystack Transfer API, once the
+    poster has signed off on delivery (EscrowReleaseView, FR-32)."""
+    queryset = EscrowAgreement.objects.all()
+    serializer_class = EscrowAgreementSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, *args, **kwargs):
+        escrow = self.get_object()
+        user = request.user
+        problem = escrow.problem
+
+        if not user.is_staff and user.role != 'admin':
+            return Response({"error": "Only administrators can release escrow funds."}, status=status.HTTP_403_FORBIDDEN)
+
+        if escrow.status != 'pending_release':
+            return Response({"error": "This escrow is not awaiting release."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not problem.assigned_developer:
+            return Response({"error": "No assigned developer to receive the payout."}, status=status.HTTP_400_BAD_REQUEST)
+
+        dev_net = escrow.net_payout(escrow.developer_deposit)
+
+        from .paystack import transfer_forfeited_funds
+        result = transfer_forfeited_funds(
+            problem.assigned_developer, dev_net, f"Escrow release payout for project '{problem.title}'"
+        )
+        if not result.get('status'):
+            return Response({"error": result.get('message', 'Transfer failed.')}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.utils import timezone
+        escrow.dev_payout_transfer_ref = result.get('transfer_code')
+        escrow.status = 'completed'
+        escrow.completed_at = timezone.now()
+        escrow.save()
+
+        problem.status = 'completed'
+        problem.save()
+
+        Message.objects.create(
+            problem=problem,
+            sender=user,
+            content=f"SYSTEM: Administrator {user.username} released the escrow. The developer's 20% security deposit ({dev_net} GHS after the {escrow.platform_fee_percent}% platform fee) has been transferred. Poster, please pay the remaining 80% balance ({float(escrow.agreed_cost) * 0.8} GHS) to finish the contract."
+        )
+
+        from notifications.utils import notify
+        notify(
+            problem.assigned_developer,
+            f"Congratulations! Your escrow payout ({dev_net} GHS after fees) for '{problem.title}' has been released.",
+            subject="AfriSolve Hub: Escrow released",
+        )
+        notify(
+            problem.poster,
+            f"The escrow for '{problem.title}' has been released to the developer by an administrator.",
+            subject="AfriSolve Hub: Escrow released",
+        )
 
         return Response(EscrowAgreementSerializer(escrow).data)
 

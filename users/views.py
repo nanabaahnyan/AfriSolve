@@ -113,7 +113,34 @@ from problems.models import Problem, Application
 from teams.models import Team, TeamInvitation, TeamMembership
 
 def home_view(request):
-    return render(request, "home.html")
+    from django.db.models import Sum
+    from problems.models import Problem, EscrowAgreement
+
+    problems_posted = Problem.objects.count()
+    problems_completed = Problem.objects.filter(status='completed').count()
+
+    stats = {
+        "problems_posted": problems_posted,
+        "problems_completed": problems_completed,
+        "developers": CustomUser.objects.filter(role='developer').count(),
+        "escrow_volume": EscrowAgreement.objects.exclude(status='cancelled').aggregate(
+            total=Sum('agreed_cost')
+        )['total'] or 0,
+    }
+
+    # Real data for the hero's "workflow preview" cards — no placeholder content.
+    latest_open_problem = Problem.objects.filter(status='open').order_by('-created_at').first()
+    funded_escrow_volume = EscrowAgreement.objects.filter(
+        status__in=['fully_funded', 'pending_release', 'completed']
+    ).aggregate(total=Sum('agreed_cost'))['total'] or 0
+    completion_rate = round((problems_completed / problems_posted) * 100) if problems_posted else 0
+
+    return render(request, "home.html", {
+        "stats": stats,
+        "latest_open_problem": latest_open_problem,
+        "funded_escrow_volume": funded_escrow_volume,
+        "completion_rate": completion_rate,
+    })
 
 def faq_view(request):
     return render(request, "faq.html")
@@ -153,6 +180,8 @@ def register_view(request):
     if default_role not in ["poster", "developer"]:
         default_role = "poster"
 
+    IDENTITY_STEP_FIELDS = {'ghana_card_number', 'ghana_card_front', 'ghana_card_back', 'profile_image'}
+
     if request.method == "POST":
         form = RegisterForm(request.POST, request.FILES)
         if form.is_valid():
@@ -168,7 +197,7 @@ def register_view(request):
             if not (verification["id_match"] and verification["face_match"]):
                 err_msg = verification["error"] or "Identity verification failed."
                 messages.error(request, err_msg)
-                return render(request, "register.html", {"form": form, "default_role": default_role})
+                return render(request, "register.html", {"form": form, "default_role": default_role, "show_step_2": True})
 
             # 2. Save User
             user = form.save(commit=False)
@@ -214,9 +243,11 @@ def register_view(request):
             for field, errors in form.errors.items():
                 for error in errors:
                     messages.error(request, f"{field.capitalize()}: {error}")
+            show_step_2 = bool(IDENTITY_STEP_FIELDS & set(form.errors.keys()))
+            return render(request, "register.html", {"form": form, "default_role": default_role, "show_step_2": show_step_2})
     else:
         form = RegisterForm(initial={"role": default_role})
-        
+
     return render(request, "register.html", {"form": form, "default_role": default_role})
 
 def logout_view(request):
@@ -292,34 +323,31 @@ def dashboard_view(request):
         performance_score = round((completion_rate * 0.6) + (avg_progress * 0.4))
         stars = max(1, min(5, round(performance_score / 20)))
         
-        # Determine AI advice
+        # Performance summary shown on the developer dashboard, based on
+        # completion rate + average progress across assigned projects.
         if total == 0:
-            advice = {
-                "title": "Get Started!",
-                "text": "Browse open problems and apply to your first project. Completing your first project earns you your first star!",
+            performance_note = {
+                "title": "Get started",
+                "text": "Browse open problems and apply to your first project.",
                 "icon": "🚀",
-                "color": "from-blue-500 to-indigo-600"
             }
         elif performance_score >= 80:
-            advice = {
-                "title": "Outstanding Performer!",
-                "text": f"You're in the top tier with a {performance_score}% performance score. Keep maintaining your delivery quality to unlock Elite status.",
+            performance_note = {
+                "title": "Strong track record",
+                "text": f"{performance_score}% performance score across your projects. Keep up the delivery quality.",
                 "icon": "🏆",
-                "color": "from-amber-400 to-orange-500"
             }
         elif performance_score >= 60:
-            advice = {
-                "title": "Great Progress!",
-                "text": f"Strong work with a {performance_score}% score. To climb further, aim to complete your active projects ahead of schedule.",
+            performance_note = {
+                "title": "Good progress",
+                "text": f"{performance_score}% performance score. Completing active projects ahead of schedule will push this higher.",
                 "icon": "📈",
-                "color": "from-green-500 to-emerald-600"
             }
         else:
-            advice = {
-                "title": "Keep Pushing!",
-                "text": "Focus on completion — each finished project significantly boosts your score and visibility to new clients.",
+            performance_note = {
+                "title": "Keep going",
+                "text": "Completing your active projects is the fastest way to raise your score.",
                 "icon": "💪",
-                "color": "from-purple-500 to-indigo-600"
             }
 
         context = {
@@ -333,7 +361,7 @@ def dashboard_view(request):
             "performance_score": performance_score,
             "stars": stars,
             "stars_range": range(1, 6),
-            "advice": advice,
+            "performance_note": performance_note,
             "is_developer": True
         }
     else:
@@ -411,6 +439,42 @@ def settings_view(request):
 @login_required
 def user_detail_view(request, pk):
     target_user = get_object_or_404(CustomUser, pk=pk)
+    is_admin_viewer = request.user.is_staff or request.user.role == 'admin'
+
+    if request.method == 'POST':
+        if not is_admin_viewer:
+            messages.error(request, "Admin access required.")
+            return redirect('user_profile_detail', pk=pk)
+
+        new_username = request.POST.get('username', '').strip()
+        new_email = request.POST.get('email', '').strip()
+        new_role = request.POST.get('role', target_user.role)
+        new_password = request.POST.get('password', '').strip()
+
+        if new_role not in dict(CustomUser.ROLE_CHOICES):
+            messages.error(request, "Invalid role selection.")
+            return redirect('user_profile_detail', pk=pk)
+
+        if new_username:
+            target_user.username = new_username
+        if new_email:
+            target_user.email = new_email
+        target_user.role = new_role
+        target_user.is_staff = (new_role == 'admin')
+
+        card_number = request.POST.get('ghana_card_number', '').strip()
+        if card_number:
+            target_user.ghana_card_number = card_number
+        if request.FILES.get('ghana_card_front'):
+            target_user.ghana_card_front = request.FILES['ghana_card_front']
+        if request.FILES.get('ghana_card_back'):
+            target_user.ghana_card_back = request.FILES['ghana_card_back']
+        if new_password:
+            target_user.set_password(new_password)
+
+        target_user.save()
+        messages.success(request, f"{target_user.username}'s account has been updated.")
+        return redirect('user_profile_detail', pk=pk)
 
     # Calculate stats for profile page
     assigned_problems = Problem.objects.filter(assigned_developer=target_user)
@@ -418,7 +482,6 @@ def user_detail_view(request, pk):
     active_count = assigned_problems.exclude(status='completed').count()
 
     # NFR-05: Ghana Card number/images are admin-only, and every view is logged.
-    is_admin_viewer = request.user.is_staff or request.user.role == 'admin'
     if is_admin_viewer and target_user != request.user:
         from .models import GhanaCardAccessLog
         GhanaCardAccessLog.objects.create(accessed_user=target_user, accessed_by=request.user)
@@ -453,8 +516,24 @@ def verification_queue_view(request):
     pending_users = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
     return render(request, "users/verification_queue.html", {
         "pending_users": pending_users,
-        "can_view_card_number": request.user.is_superuser,
     })
+
+
+@login_required
+def verification_review_view(request, pk):
+    """Full-detail review page for a single pending registration: Ghana Card
+    number, front/back images, the signup selfie, and the applicant's basic
+    info, so an admin can cross-check everything before approving/rejecting."""
+    if not _is_admin_user(request.user):
+        messages.error(request, "Admin access required.")
+        return redirect("dashboard")
+
+    target = get_object_or_404(CustomUser, pk=pk)
+
+    # NFR-05: every admin view of a user's Ghana Card data is logged.
+    GhanaCardAccessLog.objects.create(accessed_user=target, accessed_by=request.user)
+
+    return render(request, "users/verification_review.html", {"target": target})
 
 
 @login_required

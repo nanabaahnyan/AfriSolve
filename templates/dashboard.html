@@ -42,7 +42,7 @@
     </div>
 </div>
 
-<!-- Analytics (FR-45) -->
+<!-- Analytics -->
 <div class="stats-grid" style="margin-top: 1rem;">
     <div class="stat-card">
         <div style="font-size: 2rem;">📈</div>
@@ -77,7 +77,7 @@
 </div>
 {% endif %}
 
-<!-- Ghana Card Verification Queue (FR-04/FR-07) -->
+<!-- Ghana Card Verification Queue -->
 <div class="card" style="padding: 0; margin-top: 2rem;">
     <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <div>
@@ -90,7 +90,7 @@
     </div>
 </div>
 
-<!-- Escrow Management (FR-42) -->
+<!-- Escrow Management -->
 <div class="card" style="padding: 0; margin-top: 2rem;">
     <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <div>
@@ -119,7 +119,7 @@
                     <td>{{ escrow.agreed_cost|floatformat:0 }} GHS</td>
                     <td>{{ escrow.poster_deposit|floatformat:0 }} GHS {% if escrow.poster_paid %}🟢{% else %}🟡{% endif %}</td>
                     <td>{{ escrow.developer_deposit|floatformat:0 }} GHS {% if escrow.developer_paid %}🟢{% else %}🟡{% endif %}</td>
-                    <td><span class="badge badge-assigned">{{ escrow.get_status_display }}</span>{% if escrow.forfeited_party %} <span class="badge" style="background:#fee2e2;color:#991b1b;">Forfeit: {{ escrow.forfeited_party }}</span>{% endif %}</td>
+                    <td><span class="badge badge-assigned">{{ escrow.get_status_display }}</span>{% if escrow.forfeited_party %} <span class="badge" style="background:var(--danger-bg);color:var(--danger);">Forfeit: {{ escrow.forfeited_party }}</span>{% endif %}</td>
                     <td style="text-align: right;"><a href="{% url 'problems:chat' escrow.problem.id %}" style="font-weight: bold; color: var(--primary); text-decoration: none;">Manage →</a></td>
                 </tr>
                 {% endfor %}
@@ -160,7 +160,7 @@
                 <div style="padding: 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem;" class="proposal-item">
                     <div style="flex: 1; min-width: 250px;">
                         <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
-                            <a href="{% url 'user_detail' app.developer.id %}" style="font-size: 1.1rem; font-weight: 850; color: var(--primary); text-decoration: none;">
+                            <a href="{% url 'user_profile_detail' app.developer.id %}" style="font-size: 1.1rem; font-weight: 850; color: var(--primary); text-decoration: none;">
                                 @{{ app.developer.username }}
                             </a>
                             <span class="badge badge-open" style="font-size: 0.65rem;">Proposal</span>
@@ -187,7 +187,7 @@
             {% endfor %}
         {% else %}
             <div style="text-align: center; padding: 4rem; color: var(--text-muted); font-style: italic;">
-                ✨ Clean Slate! No pending proposals to review.
+                No pending proposals to review right now.
             </div>
         {% endif %}
     </div>
@@ -272,7 +272,7 @@
         <!-- Score Card -->
         <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
             <h3 style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 1rem;">Developer Rating</h3>
-            <div style="display: flex; gap: 0.25rem; font-size: 2.2rem; color: #f59e0b; margin-bottom: 0.7rem;">
+            <div style="display: flex; gap: 0.25rem; font-size: 2.2rem; color: var(--warning); margin-bottom: 0.7rem;">
                 {% for i in stars_range %}
                     <span>{% if i <= stars %}★{% else %}☆{% endif %}</span>
                 {% endfor %}
@@ -283,12 +283,12 @@
             </p>
         </div>
 
-        <!-- AI Advice Box -->
+        <!-- Performance summary -->
         <div class="card" style="background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; border: none; display: flex; gap: 1.5rem; padding: 2.5rem;">
-            <div style="font-size: 3.5rem; line-height: 1;">{{ advice.icon }}</div>
+            <div style="font-size: 3.5rem; line-height: 1;">{{ performance_note.icon }}</div>
             <div>
-                <h3 style="font-size: 1.5rem; margin-bottom: 0.5rem; font-weight: 800;">{{ advice.title }}</h3>
-                <p style="opacity: 0.9; font-size: 1rem; line-height: 1.5;">{{ advice.text }}</p>
+                <h3 style="font-size: 1.5rem; margin-bottom: 0.5rem; font-weight: 800;">{{ performance_note.title }}</h3>
+                <p style="opacity: 0.9; font-size: 1rem; line-height: 1.5;">{{ performance_note.text }}</p>
             </div>
         </div>
     </div>

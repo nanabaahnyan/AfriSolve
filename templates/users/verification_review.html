@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Review @{{ target.username }} — Ghana Card Verification — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Ghana Card Review</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">Cross-check the submitted card against the applicant's selfie before approving or rejecting.</p>
+    </div>
+    <a href="{% url 'verification_queue' %}" class="btn btn-secondary">← Back to Queue</a>
+  </div>
+
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags }}" style="margin-bottom:1rem;">{{ message }}</div>
+  {% endfor %}
+
+  <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:1.5rem;align-items:start;">
+    <!-- Applicant info -->
+    <div class="card" style="padding:2rem;">
+      <h3 style="font-size:1.05rem;margin-bottom:1.25rem;">Applicant Details</h3>
+      <div style="display:flex;flex-direction:column;gap:0.9rem;font-size:0.9rem;">
+        <div>
+          <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Username</div>
+          <div style="color:var(--text);font-weight:600;">@{{ target.username }}</div>
+        </div>
+        <div>
+          <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Full Name</div>
+          <div style="color:var(--text);font-weight:600;">{{ target.first_name }} {{ target.last_name }}</div>
+        </div>
+        <div>
+          <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Email</div>
+          <div style="color:var(--text);font-weight:600;">{{ target.email }}</div>
+        </div>
+        <div>
+          <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Role Requested</div>
+          <div><span class="badge badge-open">{{ target.get_role_display }}</span></div>
+        </div>
+        <div>
+          <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;">Registered</div>
+          <div style="color:var(--text);font-weight:600;">{{ target.date_joined|date:"N j, Y, g:i A" }}</div>
+        </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);margin-top:1.5rem;padding-top:1.5rem;">
+        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;margin-bottom:0.4rem;">Ghana Card Number</div>
+        <div style="font-family:monospace;font-size:1.15rem;font-weight:700;color:var(--primary);letter-spacing:0.03em;">{{ target.ghana_card_number|default:"Not provided" }}</div>
+      </div>
+
+      <div style="margin-top:1.5rem;">
+        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:700;margin-bottom:0.5rem;">Selfie (used for face match)</div>
+        <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:220px;display:flex;align-items:center;justify-content:center;">
+          {% if target.profile_image %}
+          <img src="{{ target.profile_image.url }}" alt="Selfie" style="width:100%;height:100%;object-fit:contain;">
+          {% else %}
+          <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No selfie uploaded</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Card images + decision -->
+    <div style="display:flex;flex-direction:column;gap:1.5rem;">
+      <div class="card" style="padding:2rem;">
+        <h3 style="font-size:1.05rem;margin-bottom:1rem;">Ghana Card Images</h3>
+        <div class="grid-2" style="gap:1.25rem;">
+          <div>
+            <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Front View</p>
+            <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:260px;display:flex;align-items:center;justify-content:center;">
+              {% if target.ghana_card_front %}
+              <img src="{% url 'ghana_card_image' target.id 'front' %}" alt="Front" style="width:100%;height:100%;object-fit:contain;">
+              {% else %}
+              <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No image uploaded</span>
+              {% endif %}
+            </div>
+          </div>
+          <div>
+            <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Back View</p>
+            <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:260px;display:flex;align-items:center;justify-content:center;">
+              {% if target.ghana_card_back %}
+              <img src="{% url 'ghana_card_image' target.id 'back' %}" alt="Back" style="width:100%;height:100%;object-fit:contain;">
+              {% else %}
+              <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No image uploaded</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:2rem;">
+        <h3 style="font-size:1.05rem;margin-bottom:1.25rem;">Decision</h3>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+          <form method="post" action="{% url 'verification_decide' target.id %}" style="flex:1;min-width:200px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="approve">
+            <button type="submit" class="btn btn-primary" style="width:100%;padding:0.8rem;">✅ Approve</button>
+          </form>
+          <form method="post" action="{% url 'verification_decide' target.id %}" style="flex:1;min-width:260px;" onsubmit="return this.reason.value.trim().length > 0;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reject">
+            <input type="text" name="reason" placeholder="Reason for rejection..." class="form-control" style="margin-bottom:0.6rem;" required>
+            <button type="submit" class="btn btn-danger" style="width:100%;padding:0.8rem;">❌ Reject</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

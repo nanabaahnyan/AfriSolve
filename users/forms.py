@@ -47,6 +47,12 @@ class RegisterForm(forms.ModelForm):
         self.fields['ghana_card_front'].required = True
         self.fields['ghana_card_back'].required = True
         self.fields['profile_image'].required = True
+        # FR-01: public registration may only self-select Poster or Developer.
+        # The 'admin' choice is restricted to this ChoiceField's valid set so a
+        # crafted POST (role=admin) is rejected by Django's own validation.
+        self.fields['role'].choices = [
+            c for c in CustomUser.ROLE_CHOICES if c[0] != 'admin'
+        ]
 
     def clean_ghana_card_number(self):
         raw = self.cleaned_data.get("ghana_card_number", "")
@@ -93,15 +99,12 @@ class SettingsForm(forms.ModelForm):
     class Meta:
         model = CustomUser
         fields = [
-            'email_notifications', 'browser_notifications', 
-            'marketing_notifications', 'update_notifications',
+            'email_notifications', 'browser_notifications',
             'public_profile', 'show_email'
         ]
         widgets = {
             'email_notifications': forms.CheckboxInput(),
             'browser_notifications': forms.CheckboxInput(),
-            'marketing_notifications': forms.CheckboxInput(),
-            'update_notifications': forms.CheckboxInput(),
             'public_profile': forms.CheckboxInput(),
             'show_email': forms.CheckboxInput(),
         }

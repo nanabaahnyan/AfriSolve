@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Notifications — AfriSolve{% endblock %}
 {% block content %}
-<div class="page-container" style="max-width: 800px; margin: 0 auto; padding-top: 2.5rem; padding-bottom: 3rem;">
+<div class="page-container" style="max-width: {% if request.user.role == 'admin' or request.user.is_staff %}1100px{% else %}800px{% endif %}; margin: 0 auto; padding-top: 2.5rem; padding-bottom: 3rem;">
     <div style="margin-bottom: 2rem;">
         <h1 class="section-title" style="margin-bottom: 0.4rem;">Notifications</h1>
         <p style="color: var(--text-muted); font-size: 0.95rem;">Stay updated on your active applications, escrow payments, and chat activities.</p>
@@ -44,10 +44,136 @@
             <!-- Empty State -->
             <div style="text-align: center; padding: 3rem 1rem;">
                 <div style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.3;">🔔</div>
-                <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text); margin-bottom: 0.25rem;">All caught up!</h3>
+                <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text); margin-bottom: 0.25rem;">No notifications yet</h3>
                 <p style="color: var(--text-muted); font-size: 0.9rem;">You don't have any notifications right now.</p>
             </div>
         {% endif %}
     </div>
+
+    {% if request.user.role == 'admin' or request.user.is_staff %}
+    <!-- ============================== ADMIN: MANAGE NOTIFICATIONS ============================== -->
+    <div style="margin-top: 3rem; margin-bottom: 1.5rem;">
+        <h2 class="section-title" style="font-size: 1.3rem; margin-bottom: 0.4rem;">Manage Notifications</h2>
+        <p style="color: var(--text-muted); font-size: 0.9rem;">Admin tools — send, edit, or remove any user's notifications.</p>
+    </div>
+
+    <!-- Create Notification -->
+    <div class="card" style="padding: 1.5rem 2rem;">
+        <h3 style="font-size: 1.05rem; margin-bottom: 1rem;">Send a Notification</h3>
+        <form method="post" id="bulk-notify-form" style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: flex-start;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create">
+            <div class="form-group" style="margin-bottom: 0; min-width: 240px;">
+                <label class="form-label">Recipients</label>
+                <select name="user_ids" id="notify-user-ids" class="form-control" multiple size="6" required style="min-height: 130px;">
+                    {% for u in all_users %}
+                        <option value="{{ u.id }}" data-role="{{ u.role }}">{{ u.username }} ({{ u.get_role_display }})</option>
+                    {% endfor %}
+                </select>
+                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem;">
+                    <button type="button" class="btn btn-secondary" data-select-role="all" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">Everyone</button>
+                    <button type="button" class="btn btn-secondary" data-select-role="poster" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">All Posters</button>
+                    <button type="button" class="btn btn-secondary" data-select-role="developer" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">All Developers</button>
+                    <button type="button" class="btn btn-secondary" data-select-role="admin" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">All Admins</button>
+                    <button type="button" class="btn btn-secondary" data-select-role="none" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">Clear</button>
+                </div>
+                <p id="notify-selected-count" style="color: var(--text-muted); font-size: 0.8rem; margin-top: 0.4rem;">0 selected</p>
+            </div>
+            <div class="form-group" style="margin-bottom: 0; flex-grow: 1; min-width: 260px;">
+                <label class="form-label">Message</label>
+                <textarea name="message" class="form-control" rows="6" placeholder="Notification message" required></textarea>
+                <button type="submit" class="btn btn-primary" style="margin-top: 0.75rem;">Send</button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        (function () {
+            var select = document.getElementById('notify-user-ids');
+            var countLabel = document.getElementById('notify-selected-count');
+            if (!select) return;
+
+            function updateCount() {
+                var n = select.querySelectorAll('option:checked').length;
+                countLabel.textContent = n + ' selected';
+            }
+
+            document.querySelectorAll('[data-select-role]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var role = btn.getAttribute('data-select-role');
+                    Array.prototype.forEach.call(select.options, function (opt) {
+                        opt.selected = role === 'all' ? true : (role === 'none' ? false : opt.getAttribute('data-role') === role);
+                    });
+                    updateCount();
+                });
+            });
+
+            select.addEventListener('change', updateCount);
+            updateCount();
+        })();
+    </script>
+
+    <!-- All Notifications Table -->
+    <div class="card" style="padding: 0; margin-top: 1.5rem;">
+        <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
+            <h3 style="font-size: 1.1rem;">All Notifications</h3>
+            <span class="badge badge-assigned">{{ all_notifications|length }} Total</span>
+        </div>
+        <div class="table-responsive">
+            {% if all_notifications %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Message</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th style="text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for n in all_notifications %}
+                    <tr>
+                        <td>{{ n.user.username }}</td>
+                        <td style="max-width: 320px;">{{ n.message }}</td>
+                        <td>
+                            {% if n.is_read %}
+                                <span class="badge badge-closed">Read</span>
+                            {% else %}
+                                <span class="badge badge-assigned">Unread</span>
+                            {% endif %}
+                        </td>
+                        <td style="white-space: nowrap; color: var(--text-muted); font-size: 0.85rem;">{{ n.created_at|timesince }} ago</td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <details style="display: inline-block; text-align: left;">
+                                <summary style="cursor: pointer; color: var(--primary); font-weight: 700; font-size: 0.85rem; list-style: none; display: inline;">Edit</summary>
+                                <form method="post" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; min-width: 240px;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update">
+                                    <input type="hidden" name="notification_id" value="{{ n.id }}">
+                                    <textarea name="message" class="form-control" rows="2">{{ n.message }}</textarea>
+                                    <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--text-muted);">
+                                        <input type="checkbox" name="is_read" {% if n.is_read %}checked{% endif %}> Read
+                                    </label>
+                                    <button type="submit" class="btn btn-secondary" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;">Save</button>
+                                </form>
+                            </details>
+                            <form method="post" style="display: inline;" onsubmit="return confirm('Delete this notification?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="notification_id" value="{{ n.id }}">
+                                <button type="submit" class="btn btn-danger" style="padding: 0.4rem 0.9rem; font-size: 0.85rem; margin-left: 0.5rem;">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div style="text-align: center; padding: 3rem; color: var(--text-muted); font-style: italic;">No notifications in the system yet.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}
