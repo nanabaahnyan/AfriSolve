@@ -101,6 +101,7 @@ class EscrowAgreement(models.Model):
         ('agreed', 'Agreed & Unfunded'),
         ('partially_funded', 'Partially Funded'),
         ('fully_funded', 'Fully Funded / Active'),
+        ('pending_release', 'Pending Admin Release'),
         ('completed', 'Completed & Released'),
         ('disputed', 'Disputed'),
         ('forfeited_by_developer', 'Forfeited by Developer'),
@@ -140,6 +141,12 @@ class EscrowAgreement(models.Model):
     )
     forfeit_reason = models.TextField(blank=True, null=True)
     forfeit_transfer_ref = models.CharField(max_length=100, blank=True, null=True)
+
+    # FR-32/33: poster sign-off is a separate step from the admin-mediated
+    # fund release — the poster flags delivery as accepted, then an admin
+    # actually triggers the Paystack Transfer of the developer's payout.
+    poster_signed_off_at = models.DateTimeField(blank=True, null=True)
+    dev_payout_transfer_ref = models.CharField(max_length=100, blank=True, null=True)
 
     def save(self, *args, **kwargs):
         # Auto-calculate 20% deposits

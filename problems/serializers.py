@@ -1,10 +1,10 @@
 from rest_framework import serializers
 from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement
-from users.serializers import CustomUserSerializer
+from users.serializers import PublicUserSerializer
 
 
 class ProgressUpdateSerializer(serializers.ModelSerializer):
-    developer_details = CustomUserSerializer(source='developer', read_only=True)
+    developer_details = PublicUserSerializer(source='developer', read_only=True)
 
     class Meta:
         model = ProgressUpdate
@@ -13,8 +13,8 @@ class ProgressUpdateSerializer(serializers.ModelSerializer):
 
 
 class ProblemSerializer(serializers.ModelSerializer):
-    poster_details = CustomUserSerializer(source='poster', read_only=True)
-    assigned_developer_details = CustomUserSerializer(source='assigned_developer', read_only=True)
+    poster_details = PublicUserSerializer(source='poster', read_only=True)
+    assigned_developer_details = PublicUserSerializer(source='assigned_developer', read_only=True)
     current_progress = serializers.SerializerMethodField()
     assigned_team_name = serializers.SerializerMethodField()
 
@@ -39,7 +39,7 @@ class ProblemSerializer(serializers.ModelSerializer):
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
-    developer_details = CustomUserSerializer(source='developer', read_only=True)
+    developer_details = PublicUserSerializer(source='developer', read_only=True)
     problem_details = ProblemSerializer(source='problem', read_only=True)
 
     class Meta:
@@ -49,7 +49,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
 
 class MessageSerializer(serializers.ModelSerializer):
-    sender_details = CustomUserSerializer(source='sender', read_only=True)
+    sender_details = PublicUserSerializer(source='sender', read_only=True)
     reply_to_details = serializers.SerializerMethodField()
 
     class Meta:
@@ -73,7 +73,7 @@ class MessageSerializer(serializers.ModelSerializer):
 
 
 class EscrowAgreementSerializer(serializers.ModelSerializer):
-    proposed_by_details = CustomUserSerializer(source='proposed_by', read_only=True)
+    proposed_by_details = PublicUserSerializer(source='proposed_by', read_only=True)
     problem_details = ProblemSerializer(source='problem', read_only=True)
 
     class Meta:

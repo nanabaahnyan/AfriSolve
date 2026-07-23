@@ -5,7 +5,7 @@ from .views import (
     ProgressUpdateCreateView, ProgressUpdateListView,
     MyProblemsView, MessageListCreateView,
     EscrowActiveView, EscrowProposeView, EscrowAcceptView, EscrowAgreeView,
-    EscrowVerifyPaymentView, EscrowReleaseView, EscrowDisputeView,
+    EscrowVerifyPaymentView, EscrowReleaseView, EscrowAdminReleaseView, EscrowDisputeView,
     EscrowQuitView, EscrowForfeitView, EscrowTeamInfoView,
     paystack_webhook_view,
 )
@@ -34,6 +34,7 @@ urlpatterns = [
     path('escrow/<int:pk>/agree/', EscrowAgreeView.as_view(), name='escrow_agree'),
     path('escrow/<int:pk>/verify/', EscrowVerifyPaymentView.as_view(), name='escrow_verify'),
     path('escrow/<int:pk>/release/', EscrowReleaseView.as_view(), name='escrow_release'),
+    path('escrow/<int:pk>/admin-release/', EscrowAdminReleaseView.as_view(), name='escrow_admin_release'),
     path('escrow/<int:pk>/dispute/', EscrowDisputeView.as_view(), name='escrow_dispute'),
     path('escrow/<int:pk>/quit/', EscrowQuitView.as_view(), name='escrow_quit'),
     path('escrow/<int:pk>/forfeit/', EscrowForfeitView.as_view(), name='escrow_forfeit'),

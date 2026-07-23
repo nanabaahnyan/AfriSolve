@@ -7,7 +7,7 @@ import random
 class CustomUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
-        fields = ('id', 'username', 'email', 'role', 'password', 'date_joined', 'ghana_card_number', 'ghana_card_front', 'ghana_card_back', 'profile_image', 'first_name', 'last_name', 
+        fields = ('id', 'username', 'email', 'role', 'password', 'date_joined', 'ghana_card_number', 'ghana_card_front', 'ghana_card_back', 'profile_image', 'first_name', 'last_name',
                   'email_notifications', 'browser_notifications', 'marketing_notifications', 'update_notifications', 'public_profile', 'show_email',
                   'github_url', 'linkedin_url')
         extra_kwargs = {
@@ -15,11 +15,24 @@ class CustomUserSerializer(serializers.ModelSerializer):
             'username': {'required': False}
         }
 
+    def validate_role(self, value):
+        # FR-01: only an existing admin/staff caller may grant the 'admin'
+        # role — otherwise this field could be used to self-escalate to
+        # Django staff access on registration or self-service profile edits.
+        request = self.context.get('request')
+        caller_is_admin = bool(
+            request and request.user and request.user.is_authenticated
+            and (request.user.is_staff or request.user.role == 'admin')
+        )
+        if value == 'admin' and not caller_is_admin:
+            raise serializers.ValidationError("You are not allowed to set this role.")
+        return value
+
     def create(self, validated_data):
         password = validated_data.pop('password')
         role = validated_data.get('role', 'poster')
         is_staff = role == 'admin'
-        
+
         # Generate username if not provided
         if not validated_data.get('username'):
             first = validated_data.get('first_name', '').lower()
@@ -56,6 +69,18 @@ class CustomUserSerializer(serializers.ModelSerializer):
         
         instance.save()
         return instance
+
+class PublicUserSerializer(serializers.ModelSerializer):
+    """Safe-to-embed subset of a user's fields for nesting inside other
+    serializers (problems, applications, messages, escrow agreements).
+    Deliberately excludes ghana_card_number/front/back — NFR-04/NFR-05
+    restrict that data to admins, but Problem/Application endpoints are
+    readable by any authenticated (or anonymous, for the open board) user,
+    so the full CustomUserSerializer must never be nested here."""
+    class Meta:
+        model = CustomUser
+        fields = ('id', 'username', 'role', 'profile_image', 'first_name', 'last_name', 'github_url', 'linkedin_url')
+
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod

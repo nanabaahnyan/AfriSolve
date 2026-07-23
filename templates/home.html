@@ -1,72 +1,274 @@
 {% extends 'base.html' %}
 
-{% block title %}AfriSolve Hub - Solve Everyday Problems{% endblock %}
+{% block title %}AfriSolve Hub: Turn Ghana's Everyday Problems Into Working Software{% endblock %}
 
 {% block content %}
-<div class="hero-section">
-    <!-- Left Column: Copy & Core Message -->
-    <div style="display: flex; flex-direction: column; justify-content: center;">
-        <h1 class="hero-title">AfriSolve Hub</h1>
-        <p class="hero-subtitle">
-            Connect with skilled developers to solve everyday problems. Let's build a better future, together.
-        </p>
+
+<!-- ============================== HERO ============================== -->
+<section class="lp-full-bleed lp-hero" style="margin-top:-2.5rem;">
+    <div class="lp-blob lp-blob-1"></div>
+    <div class="lp-blob lp-blob-2"></div>
+    <div class="lp-blob lp-blob-3"></div>
+    <div class="lp-grid-overlay"></div>
+
+    <div class="lp-hero-inner">
         <div>
-            {% if request.user.is_authenticated %}
-                <a href="{% url 'dashboard' %}" class="btn btn-primary" style="font-size: 1.1rem; padding: 1rem 2rem;">Go to Dashboard</a>
-            {% else %}
-                <a href="{% url 'register' %}" class="btn btn-primary" style="font-size: 1.1rem; padding: 1rem 2rem;">Get Started Now</a>
-            {% endif %}
+            <span class="lp-eyebrow"><span class="lp-dot"></span> Escrow-secured marketplace, built for Ghana</span>
+
+            <h1 class="lp-hero-title">
+                Post the problem.<br>
+                Get a <span class="lp-gradient-word">verified developer</span><br>
+                to build the fix.
+            </h1>
+
+            <p class="lp-hero-subtitle">
+                AfriSolve Hub connects Ghanaians with everyday problems to Ghana Card-verified developers
+                who build real software solutions, backed by a 20%+20% escrow deposit, milestone tracking,
+                and live chat that keeps every project accountable from post to payout.
+            </p>
+
+            <div class="lp-hero-actions">
+                {% if request.user.is_authenticated %}
+                    <a href="{% url 'dashboard' %}" class="btn btn-primary lp-btn-hero">Go to Dashboard →</a>
+                    <a href="{% url 'problems:list' %}" class="btn lp-btn-ghost lp-btn-hero">Browse Open Problems</a>
+                {% else %}
+                    <a href="{% url 'register' %}?role=poster" class="btn btn-primary lp-btn-hero">Post a Problem →</a>
+                    <a href="{% url 'register' %}?role=developer" class="btn lp-btn-ghost lp-btn-hero">Join as a Developer</a>
+                {% endif %}
+            </div>
+
+            <div class="lp-hero-trust">
+                <span>🔒 20/20 Escrow Protection</span>
+                <span>🪪 Ghana Card Verified</span>
+                <span>💬 Real-Time Project Chat</span>
+            </div>
         </div>
+
+        <!-- Live workflow preview — real data from the database, not mockup content -->
+        <div class="lp-hero-visual" aria-hidden="true">
+            <div class="lp-float-card lp-float-1">
+                <div class="lp-float-title">
+                    <span class="lp-float-icon" style="background:hsla(200,95%,55%,0.2);">📋</span>
+                    {% if latest_open_problem %}Latest Problem Posted{% else %}Open Problems Board{% endif %}
+                </div>
+                <div class="lp-float-body">
+                    {% if latest_open_problem %}
+                        "{{ latest_open_problem.title }}" — {{ latest_open_problem.category }}{% if latest_open_problem.location %}, {{ latest_open_problem.location }}{% endif %}
+                    {% else %}
+                        No problems posted yet — be the first.
+                    {% endif %}
+                </div>
+            </div>
+            <div class="lp-float-card lp-float-2">
+                <div class="lp-float-title">
+                    <span class="lp-float-icon" style="background:hsla(38,92%,55%,0.2);">🔒</span>
+                    Escrow Funded
+                </div>
+                <div class="lp-float-body">₵{{ funded_escrow_volume|floatformat:0 }} in funded deposits across active projects</div>
+            </div>
+            <div class="lp-float-card lp-float-3">
+                <div class="lp-float-title">
+                    <span class="lp-float-icon" style="background:hsla(142,72%,50%,0.2);">✅</span>
+                    Delivery Progress
+                </div>
+                <div class="lp-float-progress">
+                    <div class="lp-float-progress-bar" data-fill-to="{{ completion_rate }}" style="width:0;"></div>
+                </div>
+                <div style="font-size:0.7rem;color:hsla(220,30%,92%,0.6);margin-top:0.4rem;">{{ completion_rate }}% of posted problems delivered</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ============================== STATS STRIP ============================== -->
+<section class="lp-full-bleed lp-stats-strip reveal">
+    <div class="lp-stats-inner">
+        <div>
+            <div class="lp-stat-value" data-count-to="{{ stats.problems_posted }}">0</div>
+            <div class="lp-stat-label">Problems Posted</div>
+        </div>
+        <div>
+            <div class="lp-stat-value" data-count-to="{{ stats.problems_completed }}">0</div>
+            <div class="lp-stat-label">Solutions Delivered</div>
+        </div>
+        <div>
+            <div class="lp-stat-value" data-count-to="{{ stats.developers }}">0</div>
+            <div class="lp-stat-label">Verified Developers</div>
+        </div>
+        <div>
+            <div class="lp-stat-value" data-count-to="{{ stats.escrow_volume|floatformat:0 }}" data-prefix="₵">0</div>
+            <div class="lp-stat-label">Escrow Secured (GHS)</div>
+        </div>
+    </div>
+</section>
+
+<!-- ============================== HOW IT WORKS ============================== -->
+<section class="lp-section">
+    <div class="lp-section-head reveal">
+        <span class="lp-section-eyebrow">The Process</span>
+        <h2 class="lp-section-title">From posted problem to delivered solution</h2>
+        <p class="lp-section-subtitle">Every project follows the same protected path from post to delivery.</p>
     </div>
 
-    <!-- Right Column: Interactive Role Selector Cards -->
-    <div style="display: flex; align-items: center; justify-content: center;">
-        <div class="card" style="width: 100%; max-width: 400px; padding: 2.5rem; text-align: center;">
-            <h2 style="font-size: 1.8rem; margin-bottom: 1.5rem;">Join the Marketplace</h2>
-            
-            {% if request.user.is_authenticated %}
-                <div style="display: flex; flex-direction: column; gap: 1rem;">
-                    <p style="color: var(--text-muted); margin-bottom: 1rem;">You are currently logged in as <strong>{{ request.user.username }}</strong>.</p>
-                    <a href="{% url 'dashboard' %}" class="btn btn-primary">Go to Dashboard</a>
-                    <a href="{% url 'problems:list' %}" class="btn btn-secondary">Browse Open Problems</a>
-                </div>
-            {% else %}
-                <div style="display: flex; flex-direction: column; gap: 1rem; margin-bottom: 1.5rem;">
-                    <a href="{% url 'register' %}?role=poster" class="btn btn-secondary" style="font-weight: 700; width: 100%;">
-                        I am a Poster
-                    </a>
-                    <a href="{% url 'register' %}?role=developer" class="btn btn-primary" style="font-weight: 700; width: 100%;">
-                        I am a Developer
-                    </a>
-                </div>
-                <p style="color: var(--text-muted); font-size: 0.9rem;">
-                    Already have an account? 
-                    <a href="{% url 'login' %}" style="color: var(--primary); font-weight: bold; text-decoration: none;">Sign in</a>
-                </p>
-            {% endif %}
+    <div class="lp-steps reveal-stagger reveal">
+        <div class="lp-step">
+            <div class="lp-step-number">1</div>
+            <h3>📋 Post Your Problem</h3>
+            <p>Describe the challenge, pick a category and location, attach files — it goes live on the public Open Problems board.</p>
+        </div>
+        <div class="lp-step">
+            <div class="lp-step-number">2</div>
+            <h3>🤝 Get Matched</h3>
+            <p>Ghana Card-verified developers (solo or as a team) apply with a proposal. An admin reviews and assigns the best fit.</p>
+        </div>
+        <div class="lp-step">
+            <div class="lp-step-number">3</div>
+            <h3>🔒 Fund the Escrow</h3>
+            <p>Poster and developer each deposit 20% via Paystack before the project starts, so both sides have a real stake in finishing it.</p>
+        </div>
+        <div class="lp-step">
+            <div class="lp-step-number">4</div>
+            <h3>🚀 Track &amp; Deliver</h3>
+            <p>Progress moves through 0→30→50→80→100% with notes and chat. Sign off at 100% releases the escrow.</p>
         </div>
     </div>
-</div>
+</section>
 
-<!-- Features Section -->
-<div style="margin-top: 4rem; padding: 4rem 0; border-top: 1px solid var(--border);">
-    <h2 style="text-align: center; font-size: 2.2rem; margin-bottom: 3rem;">How AfriSolve Helps You</h2>
-    <div class="grid grid-cols-3">
-        <div class="card" style="margin-bottom: 0; text-align: center;">
-            <div style="font-size: 3rem; margin-bottom: 1rem;">📋</div>
-            <h3 style="margin-bottom: 0.75rem;">1. Post Your Problem</h3>
-            <p style="color: var(--text-muted); font-size: 0.95rem;">Describe the issue or project details, specify your budget, and publish it on the marketplace.</p>
-        </div>
-        <div class="card" style="margin-bottom: 0; text-align: center;">
-            <div style="font-size: 3rem; margin-bottom: 1rem;">🤝</div>
-            <h3 style="margin-bottom: 0.75rem;">2. Match with Experts</h3>
-            <p style="color: var(--text-muted); font-size: 0.95rem;">Review proposals submitted by verified developers, discuss requirements in chat, and assign the project.</p>
-        </div>
-        <div class="card" style="margin-bottom: 0; text-align: center;">
-            <div style="font-size: 3rem; margin-bottom: 1rem;">🔒</div>
-            <h3 style="margin-bottom: 0.75rem;">3. Safe Escrow Payments</h3>
-            <p style="color: var(--text-muted); font-size: 0.95rem;">Funds are held securely in a multi-party escrow vault and only released once deliverables are successfully completed.</p>
+<!-- ============================== CATEGORY MARQUEE ============================== -->
+<section class="lp-full-bleed reveal" style="padding: 1rem 0 3rem;">
+    <div class="lp-marquee-wrap">
+        <div class="lp-marquee-track">
+            {% for i in "12" %}
+            <span class="lp-pill">🌿 Health &amp; Environment</span>
+            <span class="lp-pill">🛒 Commerce</span>
+            <span class="lp-pill">🎓 Education &amp; Transport</span>
+            <span class="lp-pill">🌾 Agriculture</span>
+            <span class="lp-pill">💡 Anything Else Ghana Needs Solved</span>
+            {% endfor %}
         </div>
     </div>
-</div>
+</section>
+
+<!-- ============================== WHY AFRISOLVE ============================== -->
+<section class="lp-section" style="padding-top:1rem;">
+    <div class="lp-section-head reveal">
+        <span class="lp-section-eyebrow">Why AfriSolve Hub</span>
+        <h2 class="lp-section-title">Built so nobody can walk away for free</h2>
+        <p class="lp-section-subtitle">Trust here comes from mutual deposits, verified identities, and a full paper trail.</p>
+    </div>
+
+    <div class="lp-features reveal-stagger reveal">
+        <div class="lp-feature">
+            <div class="lp-feature-icon">🔒</div>
+            <h3>Mutual Escrow</h3>
+            <p>Both poster and developer place a 20% deposit before work starts. Quit early, and your deposit transfers to the other party.</p>
+        </div>
+        <div class="lp-feature">
+            <div class="lp-feature-icon">🪪</div>
+            <h3>Ghana Card Verified</h3>
+            <p>Every account is reviewed by an admin against a Ghana Card submission before they can post or apply for work.</p>
+        </div>
+        <div class="lp-feature">
+            <div class="lp-feature-icon">💬</div>
+            <h3>Live Project Chat</h3>
+            <p>Real-time messaging per project keeps posters, developers, and admins in sync — with full history for disputes.</p>
+        </div>
+        <div class="lp-feature">
+            <div class="lp-feature-icon">👥</div>
+            <h3>Team Collaboration</h3>
+            <p>Developers can form teams and apply together, sharing credit and payout on bigger projects.</p>
+        </div>
+        <div class="lp-feature">
+            <div class="lp-feature-icon">📈</div>
+            <h3>Milestone Tracking</h3>
+            <p>Progress is logged at 0/30/50/80/100% with notes and files, so posters always know where a project stands.</p>
+        </div>
+        <div class="lp-feature">
+            <div class="lp-feature-icon">🛡️</div>
+            <h3>Admin-Mediated Trust</h3>
+            <p>Admins approve assignments, manage escrow, and resolve disputes — a human always has final say.</p>
+        </div>
+    </div>
+</section>
+
+<!-- ============================== FINAL CTA ============================== -->
+<section class="lp-full-bleed lp-cta reveal" style="margin-bottom:-2.5rem;">
+    {% if request.user.is_authenticated %}
+        <h2>Welcome back, {{ request.user.username }}</h2>
+        <p>Your next problem or your next project is one click away.</p>
+        <div class="lp-cta-actions">
+            <a href="{% url 'dashboard' %}" class="btn btn-primary lp-btn-hero">Go to Dashboard</a>
+            <a href="{% url 'problems:list' %}" class="btn lp-btn-ghost lp-btn-hero">Browse Open Problems</a>
+        </div>
+    {% else %}
+        <h2>Ready to solve Ghana's next big problem?</h2>
+        <p>Join as a poster to get something built, or as a developer to get paid for building it.</p>
+        <div class="lp-cta-actions">
+            <a href="{% url 'register' %}" class="btn btn-primary lp-btn-hero">Create Your Free Account</a>
+            <a href="{% url 'login' %}" class="btn lp-btn-ghost lp-btn-hero">Sign In</a>
+        </div>
+    {% endif %}
+</section>
+
+{% endblock %}
+
+{% block extra_body %}
+<script>
+(function () {
+    // Scroll-reveal: fade/slide sections in as they enter the viewport.
+    const revealEls = document.querySelectorAll('.reveal');
+    if ('IntersectionObserver' in window && revealEls.length) {
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible');
+                    observer.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.15 });
+        revealEls.forEach(el => observer.observe(el));
+    } else {
+        revealEls.forEach(el => el.classList.add('is-visible'));
+    }
+
+    // Fill the hero preview's progress bar to the real completion rate (once).
+    const heroProgressBar = document.querySelector('.lp-float-progress-bar');
+    if (heroProgressBar) {
+        requestAnimationFrame(() => {
+            heroProgressBar.style.width = (heroProgressBar.getAttribute('data-fill-to') || 0) + '%';
+        });
+    }
+
+    // Count-up animation for the stats strip.
+    const counters = document.querySelectorAll('[data-count-to]');
+    const animateCounter = (el) => {
+        const target = parseInt(el.getAttribute('data-count-to'), 10) || 0;
+        const prefix = el.getAttribute('data-prefix') || '';
+        const duration = 1400;
+        const start = performance.now();
+
+        function tick(now) {
+            const progress = Math.min((now - start) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            el.textContent = prefix + Math.round(eased * target).toLocaleString();
+            if (progress < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    };
+
+    if ('IntersectionObserver' in window && counters.length) {
+        const counterObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    animateCounter(entry.target);
+                    counterObserver.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.4 });
+        counters.forEach(el => counterObserver.observe(el));
+    } else {
+        counters.forEach(animateCounter);
+    }
+})();
+</script>
 {% endblock %}

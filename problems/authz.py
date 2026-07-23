@@ -28,3 +28,17 @@ def is_authorized_for_chat(problem, user):
         from teams.models import TeamMembership
         return TeamMembership.objects.filter(team=team, developer=user).exists()
     return False
+
+
+def get_chat_participants(problem):
+    """Everyone with a standing seat in this problem's chat: the poster, the
+    assigned developer, and (for a team project) the rest of the team."""
+    participants = {problem.poster}
+    if problem.assigned_developer:
+        participants.add(problem.assigned_developer)
+    team = get_problem_team(problem)
+    if team:
+        from teams.models import TeamMembership
+        for membership in TeamMembership.objects.filter(team=team).select_related('developer'):
+            participants.add(membership.developer)
+    return participants

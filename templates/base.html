@@ -5,58 +5,178 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}AfriSolve Hub{% endblock %}</title>
-    
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
-    
+
     <!-- Custom Theme CSS with cache busting -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.0.2">
-    
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.0.4">
+
     <!-- Theme Toggle Initializer with cache busting -->
-    <script src="{% static 'js/theme.js' %}?v=1.0.2"></script>
-    
+    <script src="{% static 'js/theme.js' %}?v=1.0.4"></script>
+
+    <!-- Restore the user's saved sidebar width before first paint to avoid a resize flash -->
+    <script>
+        (function () {
+            var saved = localStorage.getItem('afrisolve-sidebar-width');
+            if (saved) {
+                document.documentElement.style.setProperty('--sidebar-width', saved + 'px');
+            }
+        })();
+    </script>
+
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+{% with url_name=request.resolver_match.url_name %}
+{% if request.user.is_authenticated and url_name != 'home' and url_name != 'login' and url_name != 'register' %}
+    <!-- ============================== APP SHELL (logged-in, sidebar) ============================== -->
+    <div class="app-shell">
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <a href="{% url 'home' %}" class="logo-link">
+                    <svg class="logo-mark" viewBox="0 0 100 120" aria-hidden="true">
+                        <path class="logo-africa" d="M40,4 L56,2 L64,10 L70,16 L86,24 L76,32 L80,44 L72,58 L76,70 L64,88 L54,104 L48,118 L40,102 L34,86 L38,72 L28,62 L18,54 L26,44 L12,36 L18,22 L28,10 Z"></path>
+                        <circle class="logo-madagascar" cx="84" cy="78" r="4"></circle>
+                    </svg>
+                    <span class="logo-wordmark">
+                        <span class="logo-text">AfriSolve</span>
+                        <svg class="logo-swoosh" viewBox="0 0 140 14" preserveAspectRatio="none" aria-hidden="true">
+                            <path d="M2,9 C40,2 100,2 138,9"></path>
+                        </svg>
+                    </span>
+                </a>
+                <button id="theme-toggle" class="btn btn-secondary" style="width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; flex-shrink: 0;">
+                    <span id="theme-toggle-icon">🌙</span>
+                </button>
+            </div>
 
-    <!-- Header Navigation -->
+            <nav class="sidebar-nav">
+                <a href="{% url 'dashboard' %}" class="sidebar-link {% if url_name == 'dashboard' %}active{% endif %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                    Dashboard
+                </a>
+                <a href="{% url 'problems:list' %}" class="sidebar-link {% if 'problems' in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+                    Problems
+                </a>
+
+                {% if request.user.role == 'poster' or request.user.is_staff %}
+                    <a href="{% url 'problems:post' %}" class="sidebar-link {% if 'problems/post' in request.path %}active{% endif %}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                        Post a Problem
+                    </a>
+                {% endif %}
+
+                {% if request.user.role == 'developer' %}
+                    <a href="{% url 'teams:create' %}" class="sidebar-link {% if 'teams/create' in request.path %}active{% endif %}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        Create Team
+                    </a>
+                {% endif %}
+
+                <a href="{% url 'notifications:list' %}" class="sidebar-link {% if url_name == 'list' and 'notifications' in request.path %}active{% endif %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    Notifications
+                    <span id="notification-badge" class="badge-completed" style="margin-left: auto; padding: 0.15rem 0.45rem; font-size: 0.65rem; border-radius: 999px; display: none;">0</span>
+                </a>
+
+                {% if request.user.role == 'admin' or request.user.is_staff %}
+                    <div class="sidebar-section-label">Admin</div>
+                    <a href="{% url 'verification_queue' %}" class="sidebar-link {% if url_name == 'verification_queue' %}active{% endif %}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                        Verify Users
+                    </a>
+                {% endif %}
+            </nav>
+
+            <div class="sidebar-footer js-profile-menu">
+                <button class="sidebar-profile js-profile-toggle">
+                    <span class="avatar">
+                        {% if request.user.profile_image %}
+                            <img src="{{ request.user.profile_image.url }}" alt="{{ request.user.username }}">
+                        {% else %}
+                            {{ request.user.username|slice:":1"|upper }}
+                        {% endif %}
+                    </span>
+                    <span class="sidebar-profile-info">
+                        <span class="sidebar-profile-name">{{ request.user.username }}</span>
+                        <span class="sidebar-profile-role">{{ request.user.get_role_display }}</span>
+                    </span>
+                    <span class="profile-caret">▾</span>
+                </button>
+                <div class="profile-dropdown profile-dropdown-up">
+                    <a href="{% url 'profile' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>Profile</a>
+                    <a href="{% url 'settings' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</a>
+                    <div class="profile-dropdown-divider"></div>
+                    <a href="{% url 'logout' %}" class="danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</a>
+                </div>
+            </div>
+
+            <div class="sidebar-resize-handle" id="sidebar-resize-handle"></div>
+        </aside>
+
+        <div class="app-main">
+{% else %}
+    <!-- ============================== HORIZONTAL TOP BAR (logged-out, or home/login/register) ============================== -->
     <header>
         <div class="nav-container">
             <a href="{% url 'home' %}" class="logo-link">
-                <span class="logo-icon">🌍</span>
-                <span>AfriSolve</span>
+                <svg class="logo-mark" viewBox="0 0 100 120" aria-hidden="true">
+                    <path class="logo-africa" d="M40,4 L56,2 L64,10 L70,16 L86,24 L76,32 L80,44 L72,58 L76,70 L64,88 L54,104 L48,118 L40,102 L34,86 L38,72 L28,62 L18,54 L26,44 L12,36 L18,22 L28,10 Z"></path>
+                    <circle class="logo-madagascar" cx="84" cy="78" r="4"></circle>
+                </svg>
+                <span class="logo-wordmark">
+                    <span class="logo-text">AfriSolve</span>
+                    <svg class="logo-swoosh" viewBox="0 0 140 14" preserveAspectRatio="none" aria-hidden="true">
+                        <path d="M2,9 C40,2 100,2 138,9"></path>
+                    </svg>
+                </span>
             </a>
-            
+
             <nav>
                 <ul class="nav-links">
-                    <li><a href="{% url 'home' %}" class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}">Home</a></li>
+                    <li><a href="{% url 'home' %}" class="nav-link {% if url_name == 'home' %}active{% endif %}">Home</a></li>
                     <li><a href="{% url 'problems:list' %}" class="nav-link {% if 'problems' in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">Problems</a></li>
-                    <li><a href="{% url 'faq' %}" class="nav-link {% if request.resolver_match.url_name == 'faq' %}active{% endif %}">FAQ</a></li>
-                    
+
                     {% if request.user.is_authenticated %}
-                        <li><a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a></li>
-                        
-                        <!-- Notifications Badge -->
+                        <li><a href="{% url 'dashboard' %}" class="nav-link {% if url_name == 'dashboard' %}active{% endif %}">Dashboard</a></li>
+
                         <li>
                             <a href="{% url 'notifications:list' %}" class="nav-link" style="position: relative; display: flex; align-items: center;">
-                                🔔
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                                 <span id="notification-badge" class="badge-completed" style="position: absolute; top: -5px; right: -5px; padding: 0.15rem 0.35rem; font-size: 0.65rem; border-radius: 50%; display: none;">0</span>
                             </a>
                         </li>
-                        
-                        <li><a href="{% url 'profile' %}" class="nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">Profile</a></li>
-                        <li><a href="{% url 'settings' %}" class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}">Settings</a></li>
-                        <li><a href="{% url 'logout' %}" class="btn btn-secondary" style="padding: 0.4rem 1rem;">Logout</a></li>
+
+                        <li class="profile-menu js-profile-menu">
+                            <button class="profile-menu-toggle js-profile-toggle">
+                                <span class="avatar avatar-sm">
+                                    {% if request.user.profile_image %}
+                                        <img src="{{ request.user.profile_image.url }}" alt="{{ request.user.username }}">
+                                    {% else %}
+                                        {{ request.user.username|slice:":1"|upper }}
+                                    {% endif %}
+                                </span>
+                                <span>{{ request.user.username }}</span>
+                                <span class="profile-caret">▾</span>
+                            </button>
+                            <div class="profile-dropdown">
+                                <a href="{% url 'profile' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>Profile</a>
+                                <a href="{% url 'settings' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</a>
+                                <div class="profile-dropdown-divider"></div>
+                                <a href="{% url 'logout' %}" class="danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</a>
+                            </div>
+                        </li>
                     {% else %}
-                        <li><a href="{% url 'login' %}" class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}">Login</a></li>
+                        <li><a href="{% url 'login' %}" class="nav-link {% if url_name == 'login' %}active{% endif %}">Login</a></li>
                         <li><a href="{% url 'register' %}" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Get Started</a></li>
                     {% endif %}
-                    
-                    <!-- Theme Toggle Button -->
+
                     <li>
-                        <button id="theme-toggle" class="btn btn-secondary" style="padding: 0.4rem 0.75rem; border-radius: 50%;">
+                        <button id="theme-toggle" class="btn btn-secondary" style="width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; flex-shrink: 0;">
                             <span id="theme-toggle-icon">🌙</span>
                         </button>
                     </li>
@@ -64,10 +184,9 @@
             </nav>
         </div>
     </header>
+{% endif %}
 
-    <!-- Main Container -->
     <main class="animate-fade">
-        <!-- Message Alerts -->
         {% if messages %}
             <ul class="messages">
                 {% for message in messages %}
@@ -82,16 +201,22 @@
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Footer -->
     <footer>
         <div style="max-width: 1280px; margin: 0 auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 0 2rem;">
             <p>&copy; 2026 AfriSolve Hub. All rights reserved.</p>
             <div style="display: flex; gap: 1rem;">
+                <a href="{% url 'faq' %}" style="color: inherit; text-decoration: none;">FAQ</a>
                 <a href="{% url 'terms' %}" style="color: inherit; text-decoration: none;">Terms of Service</a>
                 <a href="{% url 'privacy' %}" style="color: inherit; text-decoration: none;">Privacy Policy</a>
             </div>
         </div>
     </footer>
+
+{% if request.user.is_authenticated and url_name != 'home' and url_name != 'login' and url_name != 'register' %}
+        </div>
+    </div>
+{% endif %}
+{% endwith %}
 
     {% if request.user.is_authenticated %}
     <!-- Notifications Service Script -->
@@ -121,6 +246,64 @@
         setInterval(checkNotifications, 15000);
     </script>
     {% endif %}
+
+    <!-- Profile menu + sidebar resize behavior (shared across layouts) -->
+    <script>
+        (function () {
+            // Profile dropdown toggle — works for both the top-bar and sidebar variants.
+            document.querySelectorAll('.js-profile-toggle').forEach(function (btn) {
+                btn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    var wrapper = btn.closest('.js-profile-menu');
+                    var wasOpen = wrapper.classList.contains('is-open');
+                    document.querySelectorAll('.js-profile-menu.is-open').forEach(function (w) {
+                        w.classList.remove('is-open');
+                    });
+                    if (!wasOpen) wrapper.classList.add('is-open');
+                });
+            });
+            document.addEventListener('click', function () {
+                document.querySelectorAll('.js-profile-menu.is-open').forEach(function (w) {
+                    w.classList.remove('is-open');
+                });
+            });
+
+            // Sidebar drag-to-resize
+            var sidebar = document.getElementById('sidebar');
+            var handle = document.getElementById('sidebar-resize-handle');
+            if (!sidebar || !handle) return;
+
+            var MIN_WIDTH = 200;
+            var MAX_WIDTH = 440;
+            var resizing = false;
+            var startX = 0;
+            var startWidth = 0;
+
+            handle.addEventListener('mousedown', function (e) {
+                resizing = true;
+                startX = e.clientX;
+                startWidth = sidebar.getBoundingClientRect().width;
+                handle.classList.add('is-resizing');
+                document.body.style.userSelect = 'none';
+                document.body.style.cursor = 'col-resize';
+            });
+
+            document.addEventListener('mousemove', function (e) {
+                if (!resizing) return;
+                var newWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + (e.clientX - startX)));
+                document.documentElement.style.setProperty('--sidebar-width', newWidth + 'px');
+            });
+
+            document.addEventListener('mouseup', function () {
+                if (!resizing) return;
+                resizing = false;
+                handle.classList.remove('is-resizing');
+                document.body.style.userSelect = '';
+                document.body.style.cursor = '';
+                localStorage.setItem('afrisolve-sidebar-width', Math.round(sidebar.getBoundingClientRect().width));
+            });
+        })();
+    </script>
 
     {% block extra_body %}{% endblock %}
 </body>

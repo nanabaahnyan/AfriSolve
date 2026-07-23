@@ -20,15 +20,20 @@
 
     <!-- Profile Header -->
     <div class="card" style="padding:0;overflow:hidden;margin-bottom:1.5rem;">
-      <div style="background:linear-gradient(135deg,#0f172a,#3730a3);padding:2rem 2.5rem;display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;">
-        <div style="width:80px;height:80px;border-radius:50%;background:#6366f1;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;color:#fff;flex-shrink:0;">
+      <div style="background:linear-gradient(135deg,var(--primary),var(--accent));padding:2rem 2.5rem;display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;">
+        <div style="width:80px;height:80px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;color:#fff;flex-shrink:0;">
           {{ profile_user.username|slice:":1"|upper }}
         </div>
         <div style="flex:1;">
-          <h1 style="color:#fff;font-size:1.75rem;font-weight:800;margin-bottom:0.2rem;">{{ profile_user.username }}</h1>
-          <p style="color:#a5b4fc;">{{ profile_user.email }}</p>
+          <h1 style="color:#fff;font-size:1.75rem;font-weight:800;margin-bottom:0.2rem;display:flex;align-items:center;gap:0.5rem;">
+            {{ profile_user.username }}
+            {% if profile_user.is_verified %}
+            <span title="Ghana Card verified" style="font-size:0.7rem;background:rgba(255,255,255,0.25);padding:0.15rem 0.6rem;border-radius:999px;font-weight:700;letter-spacing:0.03em;">✓ Verified</span>
+            {% endif %}
+          </h1>
+          <p style="color:rgba(255,255,255,0.75);">{{ profile_user.email }}</p>
         </div>
-        <span style="background:#f59e0b;color:#fff;padding:0.3rem 0.9rem;border-radius:20px;font-size:0.8rem;font-weight:700;text-transform:uppercase;">
+        <span style="background:rgba(255,255,255,0.2);color:#fff;padding:0.3rem 0.9rem;border-radius:6px;font-size:0.8rem;font-weight:700;text-transform:uppercase;">
           {{ profile_user.role }}
         </span>
       </div>
@@ -38,7 +43,7 @@
         <!-- View Mode -->
         <div id="view-mode">
           <div class="grid-2" style="gap:1.5rem;margin-bottom:2rem;">
-            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:12px;border:1px solid var(--border);">
+            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:8px;border:1px solid var(--border);">
               <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Member Details</div>
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Joined: {{ profile_user.date_joined|date:"N j, Y" }}</p>
               {% if can_view_card_number %}
@@ -46,7 +51,7 @@
               {% endif %}
               <p style="color:var(--text-primary);font-size:0.9rem;">Active Projects: {{ active_count }}</p>
             </div>
-            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:12px;border:1px solid var(--border);">
+            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:8px;border:1px solid var(--border);">
               <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Activity</div>
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Completed Projects: <strong style="color:var(--accent);">{{ completed_count }}</strong></p>
             </div>
@@ -59,7 +64,7 @@
             <div class="grid-2" style="gap:1.5rem;">
               <div>
                 <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Front View</p>
-                <div style="border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
+                <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
                   {% if profile_user.ghana_card_front %}
                   <img src="{% url 'ghana_card_image' profile_user.id 'front' %}" alt="Front" style="width:100%;height:100%;object-fit:contain;">
                   {% else %}
@@ -69,7 +74,7 @@
               </div>
               <div>
                 <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Back View</p>
-                <div style="border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
+                <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
                   {% if profile_user.ghana_card_back %}
                   <img src="{% url 'ghana_card_image' profile_user.id 'back' %}" alt="Back" style="width:100%;height:100%;object-fit:contain;">
                   {% else %}
