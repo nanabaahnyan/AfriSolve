@@ -1,9 +1,21 @@
 import re
 
 from django import forms
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from .models import CustomUser
 
 GHANA_CARD_PATTERN = re.compile(r'^GHA-\d{9}-\d$')
+
+# Requires a proper local-part@domain.tld shape, e.g. name@gmail.com, name@yahoo.com,
+# name@outlook.com, or any other correctly formatted domain.
+EMAIL_PATTERN = re.compile(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$')
+
+# Requires 8+ chars with at least one lowercase, one uppercase, one digit, and one
+# special character — enforced in addition to Django's AUTH_PASSWORD_VALIDATORS.
+PASSWORD_COMPLEXITY_PATTERN = re.compile(
+    r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=~`\[\]/\\;\']).{8,}$'
+)
 
 class LoginForm(forms.Form):
     username = forms.CharField(
@@ -53,6 +65,27 @@ class RegisterForm(forms.ModelForm):
         self.fields['role'].choices = [
             c for c in CustomUser.ROLE_CHOICES if c[0] != 'admin'
         ]
+
+    def clean_email(self):
+        email = self.cleaned_data.get("email", "").strip().lower()
+        if not EMAIL_PATTERN.match(email):
+            raise forms.ValidationError(
+                "Enter a valid email address, e.g. name@gmail.com or name@yahoo.com."
+            )
+        return email
+
+    def clean_password(self):
+        password = self.cleaned_data.get("password", "")
+        if not PASSWORD_COMPLEXITY_PATTERN.match(password):
+            raise forms.ValidationError(
+                "Password must be at least 8 characters and include an uppercase letter, "
+                "a lowercase letter, a number, and a special character."
+            )
+        try:
+            validate_password(password)
+        except DjangoValidationError as exc:
+            raise forms.ValidationError(exc.messages)
+        return password
 
     def clean_ghana_card_number(self):
         raw = self.cleaned_data.get("ghana_card_number", "")

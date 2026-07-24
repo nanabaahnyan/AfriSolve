@@ -565,10 +565,10 @@
         })
         .then(res => {
             if (res.ok) {
-                alert(`Invitation ${action === 'accept' ? 'accepted' : 'declined'} successfully!`);
-                window.location.reload();
+                showToast(`Invitation ${action === 'accept' ? 'accepted' : 'declined'} successfully!`, 'success');
+                setTimeout(() => window.location.reload(), 1200);
             } else {
-                res.json().then(data => alert(data.error || 'Failed to respond to invitation'));
+                res.json().then(data => showToast(data.error || 'Failed to respond to invitation', 'error'));
             }
         });
     }
@@ -585,10 +585,10 @@
         })
         .then(res => {
             if (res.ok) {
-                alert(`Proposal ${action === 'approve' ? 'approved' : 'rejected'}!`);
-                window.location.reload();
+                showToast(`Proposal ${action === 'approve' ? 'approved' : 'rejected'}!`, 'success');
+                setTimeout(() => window.location.reload(), 1200);
             } else {
-                res.json().then(data => alert(data.error || 'Failed to process application'));
+                res.json().then(data => showToast(data.error || 'Failed to process application', 'error'));
             }
         });
     }
@@ -605,10 +605,10 @@
         })
         .then(res => {
             if (res.ok) {
-                alert(`Team registration ${action === 'approve' ? 'approved' : 'rejected'}!`);
-                window.location.reload();
+                showToast(`Team registration ${action === 'approve' ? 'approved' : 'rejected'}!`, 'success');
+                setTimeout(() => window.location.reload(), 1200);
             } else {
-                res.json().then(data => alert(data.error || 'Failed to process team'));
+                res.json().then(data => showToast(data.error || 'Failed to process team', 'error'));
             }
         });
     }

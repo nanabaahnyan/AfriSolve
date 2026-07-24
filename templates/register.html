@@ -23,11 +23,8 @@
             </div>
         </div>
 
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}" style="margin-bottom:1.5rem;">{{ message }}</div>
-        {% endfor %}
         {% if form.errors %}
-        <div class="alert alert-error" style="margin-bottom:1.5rem;">Please double check the highlighted fields below.</div>
+        <div style="margin-bottom:1.5rem;padding:0.85rem 1.1rem;border-radius:10px;background:var(--danger-bg);color:var(--danger);font-weight:600;font-size:0.9rem;">Please double check the highlighted fields below.</div>
         {% endif %}
 
         <form method="POST" enctype="multipart/form-data" id="register-form">
@@ -55,6 +52,7 @@
                     <div class="form-group">
                         <label for="id_email" class="form-label">Email Address</label>
                         {{ form.email }}
+                        <small id="email-hint" style="color: var(--text-muted); font-size: 0.75rem;">e.g. name@gmail.com, name@yahoo.com</small>
                     </div>
                 </div>
 
@@ -62,6 +60,18 @@
                     <div class="form-group">
                         <label for="id_password" class="form-label">Password</label>
                         {{ form.password }}
+                        <div id="password-strength" style="margin-top:0.5rem;">
+                            <div style="height:4px;border-radius:999px;background:var(--border);overflow:hidden;">
+                                <div id="password-strength-bar" style="height:100%;width:0%;background:var(--danger);transition:width 0.25s ease, background-color 0.25s ease;"></div>
+                            </div>
+                            <ul style="list-style:none;margin:0.5rem 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0.25rem;font-size:0.72rem;color:var(--text-muted);">
+                                <li data-rule="length">○ 8+ characters</li>
+                                <li data-rule="upper">○ Uppercase letter</li>
+                                <li data-rule="lower">○ Lowercase letter</li>
+                                <li data-rule="digit">○ Number</li>
+                                <li data-rule="special">○ Special character</li>
+                            </ul>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label for="id_confirm_password" class="form-label">Confirm Password</label>
@@ -138,6 +148,47 @@ function fieldFilled(id) {
     return el && el.value.trim().length > 0;
 }
 
+// Mirrors the server-side EMAIL_PATTERN in users/forms.py.
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+
+const PASSWORD_RULES = {
+    length: pw => pw.length >= 8,
+    upper: pw => /[A-Z]/.test(pw),
+    lower: pw => /[a-z]/.test(pw),
+    digit: pw => /\d/.test(pw),
+    special: pw => /[!@#$%^&*(),.?":{}|<>_\-+=~`[\]/\\;']/.test(pw),
+};
+
+function passwordRuleResults(pw) {
+    const results = {};
+    for (const rule in PASSWORD_RULES) {
+        results[rule] = PASSWORD_RULES[rule](pw);
+    }
+    return results;
+}
+
+function updatePasswordStrength() {
+    const pw = document.getElementById('id_password').value;
+    const results = passwordRuleResults(pw);
+    let metCount = 0;
+
+    document.querySelectorAll('#password-strength li[data-rule]').forEach(function (li) {
+        const met = results[li.dataset.rule];
+        if (met) metCount++;
+        li.textContent = (met ? '✓ ' : '○ ') + li.textContent.replace(/^[✓○]\s*/, '');
+        li.style.color = met ? 'var(--success)' : 'var(--text-muted)';
+    });
+
+    const bar = document.getElementById('password-strength-bar');
+    const pct = (metCount / 5) * 100;
+    bar.style.width = pct + '%';
+    bar.style.background = pct >= 100 ? 'var(--success)' : pct >= 60 ? 'var(--warning)' : 'var(--danger)';
+
+    return Object.values(results).every(Boolean);
+}
+
+document.getElementById('id_password').addEventListener('input', updatePasswordStrength);
+
 function goToStep2() {
     const errorBox = document.getElementById('step-1-error');
     const required = ['id_first_name', 'id_last_name', 'id_email', 'id_password', 'id_confirm_password'];
@@ -149,8 +200,20 @@ function goToStep2() {
         return;
     }
 
+    const email = document.getElementById('id_email').value.trim();
+    if (!EMAIL_PATTERN.test(email)) {
+        errorBox.textContent = 'Enter a valid email address, e.g. name@gmail.com or name@yahoo.com.';
+        errorBox.style.display = 'block';
+        return;
+    }
+
     const password = document.getElementById('id_password').value;
     const confirmPassword = document.getElementById('id_confirm_password').value;
+    if (!updatePasswordStrength()) {
+        errorBox.textContent = 'Password must be 8+ characters with an uppercase letter, a lowercase letter, a number, and a special character.';
+        errorBox.style.display = 'block';
+        return;
+    }
     if (password !== confirmPassword) {
         errorBox.textContent = 'Passwords do not match.';
         errorBox.style.display = 'block';

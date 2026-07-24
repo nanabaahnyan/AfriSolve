@@ -30,6 +30,7 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+<div id="toast-container" aria-live="polite" style="position:fixed;top:1rem;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:0.6rem;align-items:center;width:min(92vw,420px);pointer-events:none;"></div>
 {% with url_name=request.resolver_match.url_name %}
 {% if request.user.is_authenticated and url_name != 'home' and url_name != 'login' and url_name != 'register' %}
     <!-- ============================== APP SHELL (logged-in, sidebar) ============================== -->
@@ -188,14 +189,11 @@
 
     <main class="animate-fade">
         {% if messages %}
-            <ul class="messages">
+            <div id="django-messages" style="display:none;">
                 {% for message in messages %}
-                    <li class="message {{ message.tags }}">
-                        <span>{{ message }}</span>
-                        <button onclick="this.parentElement.remove()" style="background: none; border: none; cursor: pointer; color: inherit; font-weight: bold; font-size: 1.1rem; padding-left: 1rem;">&times;</button>
-                    </li>
+                    <div class="django-message" data-tag="{{ message.tags }}">{{ message }}</div>
                 {% endfor %}
-            </ul>
+            </div>
         {% endif %}
 
         {% block content %}{% endblock %}
@@ -246,6 +244,74 @@
         setInterval(checkNotifications, 15000);
     </script>
     {% endif %}
+
+    <!-- Toast notifications: auto-dismissing pop-ups for success/failure messages -->
+    <script>
+        (function () {
+            var container = document.getElementById('toast-container');
+            if (!container) return;
+
+            var TAG_COLORS = {
+                success: { bg: 'var(--success-bg)', text: 'var(--success)' },
+                error: { bg: 'var(--danger-bg)', text: 'var(--danger)' },
+                danger: { bg: 'var(--danger-bg)', text: 'var(--danger)' },
+                warning: { bg: 'var(--warning-bg)', text: 'var(--warning)' },
+                info: { bg: 'var(--info-bg)', text: 'var(--info)' },
+                debug: { bg: 'var(--info-bg)', text: 'var(--info)' },
+            };
+
+            function dismiss(toast) {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-12px)';
+                setTimeout(function () { toast.remove(); }, 250);
+            }
+
+            function showToast(text, tag) {
+                var colors = TAG_COLORS[tag] || TAG_COLORS.info;
+                var toast = document.createElement('div');
+                toast.setAttribute('role', 'status');
+                toast.style.cssText =
+                    'pointer-events:auto;width:100%;box-sizing:border-box;padding:0.85rem 1.1rem;border-radius:10px;' +
+                    'background:' + colors.bg + ';color:' + colors.text + ';font-size:0.9rem;font-weight:600;' +
+                    'box-shadow:0 8px 24px rgba(0,0,0,0.18);display:flex;align-items:center;justify-content:space-between;gap:0.75rem;' +
+                    'opacity:0;transform:translateY(-12px);transition:opacity 0.25s ease, transform 0.25s ease;';
+
+                var span = document.createElement('span');
+                span.textContent = text;
+                toast.appendChild(span);
+
+                var closeBtn = document.createElement('button');
+                closeBtn.type = 'button';
+                closeBtn.textContent = '×';
+                closeBtn.setAttribute('aria-label', 'Dismiss');
+                closeBtn.style.cssText = 'background:none;border:none;cursor:pointer;color:inherit;font-weight:800;font-size:1.15rem;line-height:1;padding:0;flex-shrink:0;';
+                closeBtn.onclick = function () { clearTimeout(timer); dismiss(toast); };
+                toast.appendChild(closeBtn);
+
+                container.appendChild(toast);
+                requestAnimationFrame(function () {
+                    toast.style.opacity = '1';
+                    toast.style.transform = 'translateY(0)';
+                });
+
+                var timer = setTimeout(function () { dismiss(toast); }, 4500);
+                toast.addEventListener('mouseenter', function () { clearTimeout(timer); });
+                toast.addEventListener('mouseleave', function () {
+                    timer = setTimeout(function () { dismiss(toast); }, 2000);
+                });
+            }
+
+            window.showToast = function (text, tag) { showToast(text, tag || 'info'); };
+
+            var source = document.getElementById('django-messages');
+            if (source) {
+                source.querySelectorAll('.django-message').forEach(function (el) {
+                    showToast(el.textContent, el.dataset.tag);
+                });
+                source.remove();
+            }
+        })();
+    </script>
 
     <!-- Profile menu + sidebar resize behavior (shared across layouts) -->
     <script>

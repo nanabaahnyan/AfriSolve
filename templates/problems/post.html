@@ -30,10 +30,6 @@
       <form method="post" enctype="multipart/form-data" style="padding:2.5rem;">
         {% csrf_token %}
 
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}" style="margin-bottom:1.5rem;">{{ message }}</div>
-        {% endfor %}
-
         <div class="form-group">
           <label for="title" class="form-label">Problem Title <span style="color:var(--accent);">*</span></label>
           <input type="text" id="title" name="title" required class="form-control"

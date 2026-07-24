@@ -10,10 +10,6 @@
     <a href="{% url 'verification_queue' %}" class="btn btn-secondary">← Back to Queue</a>
   </div>
 
-  {% for message in messages %}
-  <div class="alert alert-{{ message.tags }}" style="margin-bottom:1rem;">{{ message }}</div>
-  {% endfor %}
-
   <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:1.5rem;align-items:start;">
     <!-- Applicant info -->
     <div class="card" style="padding:2rem;">

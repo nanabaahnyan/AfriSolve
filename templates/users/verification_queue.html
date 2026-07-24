@@ -10,10 +10,6 @@
     <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
   </div>
 
-  {% for message in messages %}
-  <div class="alert alert-{{ message.tags }}" style="margin-bottom:1rem;">{{ message }}</div>
-  {% endfor %}
-
   {% if pending_users %}
   <div class="card" style="padding:0;">
     <div class="table-responsive">

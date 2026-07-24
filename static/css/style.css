@@ -327,42 +327,6 @@ textarea.form-control {
     min-height: 120px;
 }
 
-/* Alerts / Messages */
-.messages {
-    list-style: none;
-    margin-bottom: 1.5rem;
-}
-
-.message {
-    padding: 1rem 1.5rem;
-    border-radius: var(--radius-md);
-    margin-bottom: 0.75rem;
-    font-weight: 600;
-    font-size: 0.95rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-left: 4px solid transparent;
-}
-
-.message.success {
-    background-color: var(--success-bg);
-    color: var(--success);
-    border-left-color: var(--success);
-}
-
-.message.error, .message.danger {
-    background-color: var(--danger-bg);
-    color: var(--danger);
-    border-left-color: var(--danger);
-}
-
-.message.warning {
-    background-color: var(--warning-bg);
-    color: var(--warning);
-    border-left-color: var(--warning);
-}
-
 /* Badges */
 .badge {
     display: inline-flex;

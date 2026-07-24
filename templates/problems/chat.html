@@ -514,7 +514,7 @@ async function handleAcceptEscrow(escrowId) {
     method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
   });
   if (res.ok) location.reload();
-  else alert('Failed to accept escrow.');
+  else showToast('Failed to accept escrow.', 'error');
 }
 
 async function handleReleaseEscrow(escrowId) {
@@ -523,7 +523,7 @@ async function handleReleaseEscrow(escrowId) {
     method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
   });
   if (res.ok) location.reload();
-  else alert('Failed to approve delivery.');
+  else showToast('Failed to approve delivery.', 'error');
 }
 
 async function handleAdminReleaseEscrow(escrowId) {
@@ -531,8 +531,8 @@ async function handleAdminReleaseEscrow(escrowId) {
   const res = await fetch(`/api/problems/escrow/${escrowId}/admin-release/`, {
     method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
   });
-  if (res.ok) { alert('Escrow released!'); location.reload(); }
-  else { const d = await res.json(); alert(d.error || 'Failed to release escrow.'); }
+  if (res.ok) { showToast('Escrow released!', 'success'); setTimeout(() => location.reload(), 1200); }
+  else { const d = await res.json(); showToast(d.error || 'Failed to release escrow.', 'error'); }
 }
 
 async function handleDisputeEscrow(escrowId) {
@@ -545,7 +545,7 @@ async function handleDisputeEscrow(escrowId) {
     body: JSON.stringify({ reason }),
   });
   if (res.ok) location.reload();
-  else alert('Failed to file dispute.');
+  else showToast('Failed to file dispute.', 'error');
 }
 
 async function handleAgreeEscrow(escrowId, checkbox) {
@@ -554,7 +554,7 @@ async function handleAgreeEscrow(escrowId, checkbox) {
     method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
   });
   if (res.ok) location.reload();
-  else { alert('Failed to record agreement.'); checkbox.checked = false; }
+  else { showToast('Failed to record agreement.', 'error'); checkbox.checked = false; }
 }
 
 async function handleQuitEscrow(escrowId) {
@@ -567,7 +567,7 @@ async function handleQuitEscrow(escrowId) {
     body: JSON.stringify({ reason }),
   });
   if (res.ok) location.reload();
-  else { const d = await res.json(); alert(d.error || 'Failed to report quitting.'); }
+  else { const d = await res.json(); showToast(d.error || 'Failed to report quitting.', 'error'); }
 }
 
 async function handleForfeitEscrow(escrowId) {
@@ -575,8 +575,8 @@ async function handleForfeitEscrow(escrowId) {
   const res = await fetch(`/api/problems/escrow/${escrowId}/forfeit/`, {
     method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
   });
-  if (res.ok) { alert('Forfeiture transfer processed!'); location.reload(); }
-  else { const d = await res.json(); alert(d.error || 'Failed to process forfeiture.'); }
+  if (res.ok) { showToast('Forfeiture transfer processed!', 'success'); setTimeout(() => location.reload(), 1200); }
+  else { const d = await res.json(); showToast(d.error || 'Failed to process forfeiture.', 'error'); }
 }
 
 function handlePaystackDeposit(isPoster, escrowId, amount) {
@@ -607,10 +607,10 @@ function openPaystack(isPoster, escrowId, amount) {
         credentials: 'same-origin',
         body: JSON.stringify({ reference: response.reference }),
       });
-      if (res.ok) { alert('Deposit verified!'); location.reload(); }
-      else alert('Verification failed. Contact admin.');
+      if (res.ok) { showToast('Deposit verified!', 'success'); setTimeout(() => location.reload(), 1200); }
+      else showToast('Verification failed. Contact admin.', 'error');
     },
-    onClose: () => alert('Payment cancelled.'),
+    onClose: () => showToast('Payment cancelled.', 'info'),
   });
   handler.openIframe();
 }
@@ -631,7 +631,7 @@ function updateDepositPreview(val) {
 }
 async function submitProposeEscrow() {
   const cost = document.getElementById('agreed-cost-input').value;
-  if (!cost || parseFloat(cost) <= 0) { alert('Enter a valid cost.'); return; }
+  if (!cost || parseFloat(cost) <= 0) { showToast('Enter a valid cost.', 'error'); return; }
   const res = await fetch(`/api/problems/${PROBLEM_ID}/escrow/propose/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
@@ -639,7 +639,7 @@ async function submitProposeEscrow() {
     body: JSON.stringify({ agreed_cost: parseFloat(cost) }),
   });
   if (res.ok) { closeProposeModal(); location.reload(); }
-  else { const d = await res.json(); alert(d.detail || 'Failed to propose escrow.'); }
+  else { const d = await res.json(); showToast(d.detail || 'Failed to propose escrow.', 'error'); }
 }
 </script>
 {% endblock %}
