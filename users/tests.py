@@ -12,6 +12,12 @@ from users.views import EMAIL_VERIFY_SALT
 class EmailVerificationTestCase(TestCase):
     def setUp(self):
         cache.clear()
+        # RegisterForm.clean_email calls the live AbstractAPI reputation
+        # check (item 8) — tests shouldn't depend on a real network call or
+        # on example.com happening to look deliverable to a third party.
+        deliverability_patcher = patch('users.forms.check_email_deliverability', return_value=(True, None))
+        deliverability_patcher.start()
+        self.addCleanup(deliverability_patcher.stop)
 
     def test_registration_sends_verification_email(self):
         c = Client()

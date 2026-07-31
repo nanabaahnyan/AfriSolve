@@ -47,9 +47,14 @@ def check_email_deliverability(email):
         logger.warning("AbstractAPI email reputation check failed for %s: %s", email, exc)
         return True, None
 
-    if data.get('deliverability') == 'UNDELIVERABLE':
+    # Actual AbstractAPI email-reputation response shape (verified against
+    # the live API — nested under email_deliverability/email_quality, not
+    # the flat top-level keys some docs/examples suggest):
+    # {"email_deliverability": {"status": "deliverable"|"undeliverable"|...},
+    #  "email_quality": {"is_disposable": bool, ...}, ...}
+    if data.get('email_deliverability', {}).get('status') == 'undeliverable':
         return False, "This email address appears to be undeliverable. Please use a different email."
-    if data.get('is_disposable_email', {}).get('value'):
+    if data.get('email_quality', {}).get('is_disposable'):
         return False, "Disposable/temporary email addresses aren't allowed. Please use a permanent email address."
 
     return True, None
