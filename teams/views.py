@@ -6,6 +6,10 @@ from .models import Team, TeamMembership, TeamInvitation
 from .serializers import TeamSerializer, TeamMembershipSerializer, TeamInvitationSerializer
 from users.models import CustomUser
 from notifications.utils import notify
+from AfriSolve.signing_utils import make_token, read_token
+
+TEAM_INVITE_SALT = "team-invite"
+TEAM_INVITE_MAX_AGE = 7 * 24 * 60 * 60  # 7 days, matches TeamInvitation.expires_at default
 
 
 def user_in_active_team(user):
@@ -16,6 +20,120 @@ def user_in_active_team(user):
     ).exists()
 
 
+def _invite_urls(request, invitation):
+    accept = request.build_absolute_uri(f"/teams/invites/{invitation.token}/accept/")
+    decline = request.build_absolute_uri(f"/teams/invites/{invitation.token}/decline/")
+    return accept, decline
+
+
+def _create_team_with_invites(request, leader, name, description, member_usernames):
+    """Shared by the DRF and SSR creation paths. Returns (team, error_message).
+
+    Item 2: a team can no longer be created with zero members — at least one
+    valid invitee username is required. The Team is created immediately in
+    'forming' status with the leader attached; it only becomes 'active' once
+    at least one invite is accepted (see accept_invite below).
+    """
+    if not member_usernames:
+        return None, "Select at least one developer to invite before creating a team."
+
+    members = []
+    for username in member_usernames:
+        if username == leader.username:
+            continue
+        try:
+            member = CustomUser.objects.get(username=username, role='developer')
+        except CustomUser.DoesNotExist:
+            return None, f"Developer '{username}' not found. Only developers can join teams."
+
+        if user_in_active_team(member):
+            return None, f"'{username}' is already in an active team and cannot join another."
+
+        pending_invite = TeamInvitation.objects.filter(invitee=member, status='pending').first()
+        if pending_invite:
+            return None, f"'{username}' already has a pending invitation for team '{pending_invite.team.name}'."
+
+        members.append(member)
+
+    if not members:
+        return None, "Select at least one developer to invite before creating a team."
+
+    team = Team.objects.create(name=name, description=description, leader=leader, status='forming')
+    TeamMembership.objects.create(team=team, developer=leader, role='Team Lead')
+
+    for member in members:
+        invitation = TeamInvitation.objects.create(team=team, invitee=member, invited_by=leader)
+        invitation.token = make_token({'invite_id': invitation.id}, salt=TEAM_INVITE_SALT)
+        invitation.save(update_fields=['token'])
+
+        accept_url, decline_url = _invite_urls(request, invitation)
+        notify(
+            user=member,
+            message=(
+                f"🤝 {leader.username} invited you to join the team '{team.name}'. "
+                f"Accept: {accept_url} | Decline: {decline_url}"
+            ),
+            subject=f"AfriSolve Hub: team invite from {leader.username}",
+        )
+
+    return team, None
+
+
+def accept_invite(invitation, request_user=None):
+    """Shared acceptance logic for the in-app respond endpoint and the
+    email token link. Creates the membership and, on the team's first
+    acceptance, flips it to 'active' — no admin approval step."""
+    invitee = invitation.invitee
+    if user_in_active_team(invitee):
+        return False, "You are already in an active team."
+
+    invitation.status = 'accepted'
+    invitation.responded_at = timezone.now()
+    invitation.save()
+
+    team = invitation.team
+    TeamMembership.objects.get_or_create(team=team, developer=invitee, defaults={'role': 'Member'})
+
+    notify(user=team.leader, message=f"✅ {invitee.username} accepted your invitation to join '{team.name}'.")
+
+    if team.status == 'forming' and team.accepted_invite_count() >= 1:
+        team.status = 'active'
+        team.save()
+        notify(user=team.leader, message=f"🎉 Team '{team.name}' is now active!")
+        for m in team.memberships.exclude(developer=team.leader):
+            notify(user=m.developer, message=f"🎉 Team '{team.name}' is now active! Welcome aboard.")
+
+    return True, None
+
+
+def decline_invite(invitation):
+    invitation.status = 'declined'
+    invitation.responded_at = timezone.now()
+    invitation.save()
+    notify(
+        user=invitation.team.leader,
+        message=f"❌ {invitation.invitee.username} declined your invitation to join '{invitation.team.name}'.",
+    )
+    _maybe_mark_team_failed(invitation.team)
+
+
+def _maybe_mark_team_failed(team):
+    """If a forming team has no pending invites left and nobody has
+    accepted, mark it failed rather than leaving it stuck forever."""
+    if team.status != 'forming':
+        return
+    if team.accepted_invite_count() >= 1:
+        return
+    if team.has_pending_or_unresolved_invites():
+        return
+    team.status = 'failed'
+    team.save()
+    notify(
+        user=team.leader,
+        message=f"Team '{team.name}' could not form — no invited developers accepted before their invites were resolved. You can create a new team and invite others.",
+    )
+
+
 class TeamListCreateView(generics.ListCreateAPIView):
     serializer_class = TeamSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -24,10 +142,7 @@ class TeamListCreateView(generics.ListCreateAPIView):
         user = self.request.user
         if user.is_staff or user.role == 'admin':
             return Team.objects.all().order_by('-created_at')
-        # Developers see teams they lead or are members of
-        return Team.objects.filter(
-            memberships__developer=user
-        ).distinct().order_by('-created_at')
+        return Team.objects.filter(memberships__developer=user).distinct().order_by('-created_at')
 
     def create(self, request, *args, **kwargs):
         user = request.user
@@ -38,64 +153,18 @@ class TeamListCreateView(generics.ListCreateAPIView):
         if user_in_active_team(user):
             return Response({"error": "You are already in an active team. A developer can only belong to one team."}, status=400)
 
-        # Check if user already has a pending/draft team they lead
-        existing = Team.objects.filter(leader=user, status__in=['draft', 'pending_admin']).first()
+        existing = Team.objects.filter(leader=user, status='forming').first()
         if existing:
-            return Response({"error": f"You already have a pending team '{existing.name}'. Wait for it to be resolved before creating another."}, status=400)
+            return Response({"error": f"You already have a team '{existing.name}' still forming. Wait for it to resolve before creating another."}, status=400)
 
-        member_usernames = request.data.get('member_usernames', [])
-
-        # Validate members
-        members = []
-        for username in member_usernames:
-            if username == user.username:
-                continue  # skip self
-            try:
-                member = CustomUser.objects.get(username=username, role='developer')
-            except CustomUser.DoesNotExist:
-                return Response({"error": f"Developer '{username}' not found. Only developers can join teams."}, status=400)
-
-            if user_in_active_team(member):
-                return Response({"error": f"'{username}' is already in an active team and cannot join another."}, status=400)
-
-            # Check if they already have a pending invite for another team
-            pending_invite = TeamInvitation.objects.filter(invitee=member, status='pending').first()
-            if pending_invite:
-                return Response({"error": f"'{username}' already has a pending invitation for team '{pending_invite.team.name}'."}, status=400)
-
-            members.append(member)
-
-        # Create the team
-        team = Team.objects.create(
-            name=request.data.get('name'),
-            description=request.data.get('description', ''),
-            leader=user,
-            status='draft'
+        member_usernames = [u for u in request.data.get('member_usernames', []) if u]
+        team, error = _create_team_with_invites(
+            request, user, request.data.get('name'), request.data.get('description', ''), member_usernames
         )
+        if error:
+            return Response({"error": error}, status=400)
 
-        # Create invitations for each proposed member
-        for member in members:
-            TeamInvitation.objects.create(team=team, invitee=member)
-            notify(
-                user=member,
-                message=f"🤝 {user.username} has invited you to join the team '{team.name}'. Go to your dashboard to accept or decline."
-            )
-
-        # If no members invited, team goes straight to pending_admin
-        if not members:
-            team.status = 'pending_admin'
-            team.save()
-            # Create leader membership
-            TeamMembership.objects.create(team=team, developer=user, role='Team Lead')
-            # Notify admin
-            for admin in CustomUser.objects.filter(role='admin'):
-                notify(
-                    user=admin,
-                    message=f"📋 A new solo team '{team.name}' by {user.username} is awaiting your approval."
-                )
-
-        serializer = TeamSerializer(team)
-        return Response(serializer.data, status=201)
+        return Response(TeamSerializer(team).data, status=201)
 
 
 class TeamDetailView(generics.RetrieveUpdateAPIView):
@@ -111,7 +180,7 @@ class TeamDetailView(generics.RetrieveUpdateAPIView):
 
 
 class TeamInvitationResponseView(views.APIView):
-    """Developer accepts or declines a team invitation."""
+    """Developer accepts or declines a team invitation from inside the app."""
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, pk):
@@ -122,131 +191,23 @@ class TeamInvitationResponseView(views.APIView):
 
         if invitation.status != 'pending':
             return Response({"error": "This invitation has already been responded to."}, status=400)
+        if invitation.is_expired():
+            invitation.status = 'expired'
+            invitation.save()
+            return Response({"error": "This invitation has expired."}, status=400)
 
-        action = request.data.get('action')  # 'accept' or 'decline'
+        action = request.data.get('action')
 
         if action == 'accept':
-            # Last-minute check: ensure not already in active team
-            if user_in_active_team(request.user):
-                return Response({"error": "You are already in an active team."}, status=400)
-
-            invitation.status = 'accepted'
-            invitation.responded_at = timezone.now()
-            invitation.save()
-
-            # Notify team leader
-            notify(
-                user=invitation.team.leader,
-                message=f"✅ {request.user.username} accepted your invitation to join '{invitation.team.name}'."
-            )
-
-            # Check if all invitations are now accepted
-            team = invitation.team
-            if team.all_invitations_accepted():
-                team.status = 'pending_admin'
-                team.save()
-
-                # Create leader membership now (members created on admin approval)
-                TeamMembership.objects.get_or_create(
-                    team=team,
-                    developer=team.leader,
-                    defaults={'role': 'Team Lead'}
-                )
-
-                # Notify admin
-                for admin in CustomUser.objects.filter(role='admin'):
-                    notify(
-                        user=admin,
-                        message=f"📋 Team '{team.name}' has all members confirmed and is awaiting your approval."
-                    )
-
-                # Notify leader
-                notify(
-                    user=team.leader,
-                    message=f"🎉 All members accepted! Team '{team.name}' is now pending admin approval."
-                )
-
+            ok, error = accept_invite(invitation)
+            if not ok:
+                return Response({"error": error}, status=400)
         elif action == 'decline':
-            invitation.status = 'declined'
-            invitation.responded_at = timezone.now()
-            invitation.save()
-
-            # Notify team leader
-            notify(
-                user=invitation.team.leader,
-                message=f"❌ {request.user.username} declined your invitation to join '{invitation.team.name}'."
-            )
-
+            decline_invite(invitation)
         else:
             return Response({"error": "Invalid action. Use 'accept' or 'decline'."}, status=400)
 
         return Response(TeamInvitationSerializer(invitation).data)
-
-
-class TeamAdminApprovalView(views.APIView):
-    """Admin approves or rejects a pending team."""
-    permission_classes = [permissions.IsAuthenticated]
-
-    def patch(self, request, pk):
-        if not request.user.is_staff and request.user.role != 'admin':
-            return Response({"error": "Admin access required."}, status=403)
-
-        try:
-            team = Team.objects.get(pk=pk, status='pending_admin')
-        except Team.DoesNotExist:
-            return Response({"error": "Team not found or not pending approval."}, status=404)
-
-        action = request.data.get('action')  # 'approve' or 'reject'
-
-        if action == 'approve':
-            # Final one-team check for all accepted members
-            for invite in team.invitations.filter(status='accepted'):
-                if user_in_active_team(invite.invitee):
-                    return Response({
-                        "error": f"Cannot approve: '{invite.invitee.username}' joined another team since being invited."
-                    }, status=400)
-
-            team.status = 'active'
-            team.save()
-
-            # Create memberships for all accepted invitees
-            for invite in team.invitations.filter(status='accepted'):
-                TeamMembership.objects.get_or_create(
-                    team=team,
-                    developer=invite.invitee,
-                    defaults={'role': 'Member'}
-                )
-
-            # Ensure leader membership exists with Team Lead role
-            TeamMembership.objects.update_or_create(
-                team=team,
-                developer=team.leader,
-                defaults={'role': 'Team Lead'}
-            )
-
-            # Notify all members
-            all_members = [team.leader] + [i.invitee for i in team.invitations.filter(status='accepted')]
-            for member in all_members:
-                role_label = 'Team Lead' if member == team.leader else 'Member'
-                notify(
-                    user=member,
-                    message=f"🏆 Your team '{team.name}' has been approved by the admin! Your role: {role_label}."
-                )
-
-        elif action == 'reject':
-            team.status = 'rejected'
-            team.save()
-
-            # Notify leader
-            notify(
-                user=team.leader,
-                message=f"❌ Your team '{team.name}' was rejected by the admin."
-            )
-
-        else:
-            return Response({"error": "Invalid action. Use 'approve' or 'reject'."}, status=400)
-
-        return Response(TeamSerializer(team).data)
 
 
 class MyInvitationsView(generics.ListAPIView):
@@ -255,22 +216,7 @@ class MyInvitationsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return TeamInvitation.objects.filter(
-            invitee=self.request.user,
-            status='pending'
-        ).order_by('-invited_at')
-
-
-class PendingTeamsView(generics.ListAPIView):
-    """Admin view: list all teams pending approval."""
-    serializer_class = TeamSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-
-    def get_queryset(self):
-        if not self.request.user.is_staff and self.request.user.role != 'admin':
-            return Team.objects.none()
-        return Team.objects.filter(status='pending_admin').order_by('-created_at')
+        return TeamInvitation.objects.filter(invitee=self.request.user, status='pending').order_by('-invited_at')
 
 
 # ──────────────────────────────────────────────
@@ -293,76 +239,24 @@ def team_create_view(request):
         messages.error(request, "You are already in an active team.")
         return redirect("dashboard")
 
-    # Check if user already has a pending/draft team they lead
-    existing = Team.objects.filter(leader=user, status__in=['draft', 'pending_admin']).first()
+    existing = Team.objects.filter(leader=user, status='forming').first()
     if existing:
-        messages.error(request, f"You already have a pending team '{existing.name}'. Wait for it to be resolved before creating another.")
+        messages.error(request, f"You already have a team '{existing.name}' still forming. Wait for it to resolve before creating another.")
         return redirect("dashboard")
 
     if request.method == "POST":
         form = TeamForm(request.POST)
         if form.is_valid():
-            # Process member usernames
             raw_usernames = form.cleaned_data.get("member_usernames", "")
             member_usernames = [u.strip() for u in raw_usernames.split(",") if u.strip()]
-            
-            # Remove self
-            member_usernames = [u for u in member_usernames if u != user.username]
-            
-            # Validate members
-            members = []
-            has_error = False
-            for username in member_usernames:
-                try:
-                    member = CustomUser.objects.get(username=username, role='developer')
-                except CustomUser.DoesNotExist:
-                    messages.error(request, f"Developer '{username}' not found. Only registered developers can join teams.")
-                    has_error = True
-                    break
 
-                if user_in_active_team(member):
-                    messages.error(request, f"'{username}' is already in an active team.")
-                    has_error = True
-                    break
-
-                pending_invite = TeamInvitation.objects.filter(invitee=member, status='pending').first()
-                if pending_invite:
-                    messages.error(request, f"'{username}' already has a pending invitation for team '{pending_invite.team.name}'.")
-                    has_error = True
-                    break
-
-                members.append(member)
-
-            if not has_error:
-                # Create the team
-                team = form.save(commit=False)
-                team.leader = user
-                team.status = 'draft'
-                team.save()
-
-                # Create invitations
-                for member in members:
-                    TeamInvitation.objects.create(team=team, invitee=member)
-                    notify(
-                        user=member,
-                        message=f"🤝 {user.username} has invited you to join the team '{team.name}'. Go to your dashboard to accept or decline."
-                    )
-
-                if not members:
-                    team.status = 'pending_admin'
-                    team.save()
-                    TeamMembership.objects.create(team=team, developer=user, role='Team Lead')
-                    
-                    # Notify admin
-                    for admin in CustomUser.objects.filter(role='admin'):
-                        notify(
-                            user=admin,
-                            message=f"📋 A new solo team '{team.name}' by {user.username} is awaiting approval."
-                        )
-                    messages.success(request, f"Team '{team.name}' created and sent to admin for approval.")
-                else:
-                    messages.success(request, f"Team '{team.name}' created and invitations sent to proposed members.")
-                
+            team, error = _create_team_with_invites(
+                request, user, form.cleaned_data["name"], form.cleaned_data.get("description", ""), member_usernames
+            )
+            if error:
+                messages.error(request, error)
+            else:
+                messages.success(request, f"Team '{team.name}' created and invitations sent. It becomes active once someone accepts.")
                 return redirect("dashboard")
     else:
         form = TeamForm()
@@ -386,3 +280,47 @@ def team_detail_view(request, pk):
         'user_is_leader': user_is_leader,
         'access_denied': False,
     })
+
+
+def _resolve_invite_token(token):
+    payload = read_token(token, salt=TEAM_INVITE_SALT, max_age=TEAM_INVITE_MAX_AGE)
+    if not payload:
+        return None
+    return TeamInvitation.objects.filter(pk=payload.get('invite_id'), token=token).first()
+
+
+def team_invite_accept_view(request, token):
+    invitation = _resolve_invite_token(token)
+    if not invitation:
+        messages.error(request, "This invite link is invalid or has expired.")
+        return redirect("home")
+
+    if invitation.status != 'pending':
+        messages.info(request, "This invitation has already been responded to.")
+    elif invitation.is_expired():
+        invitation.status = 'expired'
+        invitation.save()
+        messages.error(request, "This invitation has expired.")
+    else:
+        ok, error = accept_invite(invitation)
+        if ok:
+            messages.success(request, f"You joined the team '{invitation.team.name}'! Log in to view it.")
+        else:
+            messages.error(request, error)
+
+    return redirect("login" if not request.user.is_authenticated else "dashboard")
+
+
+def team_invite_decline_view(request, token):
+    invitation = _resolve_invite_token(token)
+    if not invitation:
+        messages.error(request, "This invite link is invalid or has expired.")
+        return redirect("home")
+
+    if invitation.status == 'pending':
+        decline_invite(invitation)
+        messages.info(request, f"You declined the invitation to join '{invitation.team.name}'.")
+    else:
+        messages.info(request, "This invitation has already been responded to.")
+
+    return redirect("login" if not request.user.is_authenticated else "dashboard")

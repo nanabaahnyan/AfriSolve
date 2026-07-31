@@ -253,6 +253,12 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    "expire-stale-team-invitations": {
+        "task": "teams.tasks.expire_stale_invitations",
+        "schedule": 60 * 60,  # hourly
+    },
+}
 
 # HTTPS/production hardening (NFR-07). Left off in DEBUG so local HTTP dev keeps working.
 if not DEBUG:

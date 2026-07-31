@@ -8,8 +8,13 @@ class TeamInvitationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TeamInvitation
-        fields = ('id', 'team', 'invitee', 'invitee_details', 'status', 'invited_at', 'responded_at')
-        read_only_fields = ('status', 'invited_at', 'responded_at', 'invitee_details')
+        fields = (
+            'id', 'team', 'invitee', 'invitee_details', 'invited_by', 'status',
+            'invited_at', 'responded_at', 'expires_at',
+        )
+        read_only_fields = (
+            'status', 'invited_at', 'responded_at', 'invitee_details', 'invited_by', 'expires_at',
+        )
 
 
 class TeamMembershipSerializer(serializers.ModelSerializer):

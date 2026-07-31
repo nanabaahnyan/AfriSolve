@@ -267,7 +267,6 @@ def dashboard_view(request):
         from problems.models import EscrowAgreement
 
         pending_apps = Application.objects.filter(status='pending').order_by('-created_at')
-        pending_teams = Team.objects.filter(status='pending_admin').order_by('-created_at')
         pending_verifications = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
 
         # FR-42: Escrow Management — all active (non-terminal) deposits.
@@ -296,7 +295,6 @@ def dashboard_view(request):
             "completed_problems": completed_problems_count,
             "teams_created": Team.objects.count(),
             "pending_approvals": pending_apps,
-            "pending_teams": pending_teams,
             "pending_verifications": pending_verifications,
             "active_escrows": active_escrows,
             "completion_rate": completion_rate,
