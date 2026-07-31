@@ -1,0 +1,44 @@
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Project</th><th>Poster</th><th>Developer</th><th>Agreed Cost</th><th>Funded / Released</th><th>Status</th><th>Created</th>
+            <th style="text-align:right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for escrow in page_obj %}
+          <tr>
+            <td><strong>{{ escrow.problem.title }}</strong></td>
+            <td>@{{ escrow.problem.poster.username }}</td>
+            <td>{% if escrow.problem.assigned_developer %}@{{ escrow.problem.assigned_developer.username }}{% else %}—{% endif %}</td>
+            <td>{{ escrow.agreed_cost|floatformat:0 }} GHS ({{ escrow.funding_percent_choice }}% upfront)</td>
+            <td>{{ escrow.amount_funded|floatformat:0 }} / {{ escrow.amount_released|floatformat:0 }} GHS</td>
+            <td>
+              {% if escrow.status == 'funded' or escrow.status == 'completed' %}<span class="badge badge-success">{{ escrow.get_status_display }}</span>
+              {% elif escrow.status == 'proposed' or escrow.status == 'awaiting_topup' %}<span class="badge badge-warning">{{ escrow.get_status_display }}</span>
+              {% elif escrow.status == 'agreed' %}<span class="badge badge-open">{{ escrow.get_status_display }}</span>
+              {% elif escrow.status == 'cancelled' %}<span class="badge badge-closed">{{ escrow.get_status_display }}</span>
+              {% else %}<span class="badge" style="background:var(--danger-bg);color:var(--danger);">{{ escrow.get_status_display }}</span>{% endif %}
+            </td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ escrow.created_at|date:"M d, Y" }}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <a href="{% url 'problems:chat' escrow.problem.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Manage →</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:2rem;">No escrows match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div style="display:flex;justify-content:center;gap:0.5rem;margin-top:1.5rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.previous_page_number }}&q={{ q }}&status={{ status }}">← Prev</a>{% endif %}
+    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.next_page_number }}&q={{ q }}&status={{ status }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}

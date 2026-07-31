@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Manage Escrows — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Manage Escrows</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">{{ page_obj.paginator.count }} escrow{{ page_obj.paginator.count|pluralize }}</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+  </div>
+
+  <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem;">
+    This is a view-only list — funding, releasing, disputing, and forfeiting all happen on each project's chat page via "Manage".
+  </p>
+
+  <form method="get" class="card" data-live-filter="escrows-results" action="{% url 'problems:escrow_admin_list' %}" style="padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;">
+    <div class="form-group" style="margin:0;flex:2 1 320px;">
+      <label class="form-label">Search</label>
+      <div class="search-bar">
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input type="text" name="q" value="{{ q }}" class="search-pill" placeholder="Project title, poster, or developer username">
+      </div>
+    </div>
+    <div class="form-group" style="margin:0;min-width:200px;">
+      <label class="form-label">Status</label>
+      <select name="status" class="form-control">
+        <option value="">All statuses</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Filter</button>
+    <a href="{% url 'problems:escrow_admin_list' %}" data-live-clear class="btn btn-secondary">Clear</a>
+  </form>
+
+  <div id="escrows-results">
+    {% include "problems/_admin_escrow_list_results.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_body %}
+<script src="{% static 'js/live-filter.js' %}?v=1.0.1"></script>
+{% endblock %}

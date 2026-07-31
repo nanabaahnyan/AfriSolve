@@ -13,6 +13,7 @@ from .admin_views import (
     problem_milestones_admin_view,
     github_sync_status_view,
     github_sync_retry_view,
+    escrow_admin_list_view,
 )
 from .analytics_views import dashboard_analytics_view
 
@@ -32,6 +33,7 @@ urlpatterns = [
     path('admin/github-sync/', github_sync_status_view, name='github_sync_status'),
     path('admin/github-sync/<int:milestone_id>/retry/', github_sync_retry_view, name='github_sync_retry'),
     path('admin/analytics/', dashboard_analytics_view, name='dashboard_analytics'),
+    path('admin/escrows/', escrow_admin_list_view, name='escrow_admin_list'),
 
     path('<int:pk>/', problem_detail_view, name='detail'),
     path('<int:pk>/chat/', problem_chat_view, name='chat'),

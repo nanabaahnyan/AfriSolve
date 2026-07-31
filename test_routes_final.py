@@ -13,11 +13,17 @@ user, created = CustomUser.objects.get_or_create(
     email='dev_checker_2@example.com',
     role='developer',
 )
-if created:
-    user.set_password('pass123!')
-    user.save()
+# Always reset password/active state, not just on first creation — this
+# script reuses the same real-DB fixture across runs, and a stale password
+# or an is_active flip from unrelated testing would otherwise silently
+# break login() below without any indication why.
+user.set_password('pass123!')
+user.is_active = True
+user.is_deleted = False
+user.save()
 
-c.login(username='test_dev_checker_2', password='pass123!')
+logged_in = c.login(username='test_dev_checker_2', password='pass123!')
+assert logged_in, "Login failed for test_dev_checker_2 — check credentials/is_active."
 response = c.get('/dashboard/')
 assert response.status_code == 200, f"Dashboard failed: {response.status_code}"
 

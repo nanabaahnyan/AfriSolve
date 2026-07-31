@@ -62,7 +62,7 @@
             <div class="stat-value" id="analytics-total-teams">—</div>
             <div class="stat-label">Total Teams</div>
         </a>
-        <a href="/admin/problems/escrow/" class="stat-card" style="text-decoration:none;color:inherit;">
+        <a href="{% url 'problems:escrow_admin_list' %}" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="banknote" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-active-escrows">—</div>
             <div class="stat-label">Active Escrows</div>

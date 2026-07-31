@@ -15,7 +15,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
 from AfriSolve.mixins import admin_required
-from .models import Problem, Milestone
+from .models import Problem, Milestone, Escrow
 from .forms import ProblemAdminForm, CATEGORY_CHOICES
 
 
@@ -189,3 +189,43 @@ def github_sync_retry_view(request, milestone_id):
         milestone.save(update_fields=['github_sync_status', 'github_sync_error'])
         messages.error(request, f"Could not queue sync task: {exc}")
     return redirect("problems:github_sync_status")
+
+
+# ──────────────────────────────────────────────
+# Escrow management — view-only list (escrows aren't created/edited/deleted
+# here; every real action — fund, release, dispute, forfeit — happens on the
+# project's chat page, same as the dashboard's inline "Escrow Management"
+# table). This just gives admins a real, searchable, filterable destination
+# for "Active Escrows" instead of Django's built-in /admin/.
+# ──────────────────────────────────────────────
+
+@admin_required
+def escrow_admin_list_view(request):
+    escrows = Escrow.objects.select_related('problem', 'problem__poster', 'problem__assigned_developer').order_by('-created_at')
+
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '')
+
+    if q:
+        escrows = escrows.filter(
+            Q(problem__title__icontains=q) |
+            Q(problem__poster__username__icontains=q) |
+            Q(problem__assigned_developer__username__icontains=q)
+        )
+    if status in dict(Escrow.STATUS_CHOICES):
+        escrows = escrows.filter(status=status)
+
+    paginator = Paginator(escrows, 25)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    context = {
+        "page_obj": page_obj,
+        "status_choices": Escrow.STATUS_CHOICES,
+        "q": q, "status": status,
+    }
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
+        html = render_to_string("problems/_admin_escrow_list_results.html", context, request=request)
+        return JsonResponse({"html": html})
+
+    return render(request, "problems/admin_escrow_list.html", context)
