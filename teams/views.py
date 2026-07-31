@@ -34,6 +34,9 @@ def _create_team_with_invites(request, leader, name, description, member_usernam
     'forming' status with the leader attached; it only becomes 'active' once
     at least one invite is accepted (see accept_invite below).
     """
+    if not leader.is_verified:
+        return None, "You must verify your email address before creating a team."
+
     if not member_usernames:
         return None, "Select at least one developer to invite before creating a team."
 
@@ -84,6 +87,8 @@ def accept_invite(invitation, request_user=None):
     email token link. Creates the membership and, on the team's first
     acceptance, flips it to 'active' — no admin approval step."""
     invitee = invitation.invitee
+    if not invitee.is_verified:
+        return False, "You must verify your email address before joining a team."
     if user_in_active_team(invitee):
         return False, "You are already in an active team."
 

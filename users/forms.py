@@ -1,11 +1,14 @@
+import logging
 import re
 
+import requests
 from django import forms
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from .models import CustomUser
 
-GHANA_CARD_PATTERN = re.compile(r'^GHA-\d{9}-\d$')
+logger = logging.getLogger(__name__)
 
 # Requires a proper local-part@domain.tld shape, e.g. name@gmail.com, name@yahoo.com,
 # name@outlook.com, or any other correctly formatted domain.
@@ -17,9 +20,44 @@ PASSWORD_COMPLEXITY_PATTERN = re.compile(
     r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=~`\[\]/\\;\']).{8,}$'
 )
 
+
+def check_email_deliverability(email):
+    """Item 8: AbstractAPI email reputation check, run at registration
+    before the verification email (item 6) is sent, to reject obviously
+    fake/disposable/undeliverable addresses immediately rather than sending
+    a link that will bounce.
+
+    Soft-fails (returns valid=True) on any API error/timeout/missing key —
+    blocking registration because a third-party API is down would be worse
+    than an occasional bad email getting through; the signed verification
+    link still confirms real ownership afterwards.
+    """
+    api_key = getattr(settings, 'ABSTRACT_EMAIL_API_KEY', '')
+    api_url = getattr(settings, 'ABSTRACT_EMAIL_API_URL', '')
+    if not api_key:
+        return True, None
+
+    try:
+        response = requests.get(
+            api_url, params={'api_key': api_key, 'email': email}, timeout=5
+        )
+        response.raise_for_status()
+        data = response.json()
+    except Exception as exc:
+        logger.warning("AbstractAPI email reputation check failed for %s: %s", email, exc)
+        return True, None
+
+    if data.get('deliverability') == 'UNDELIVERABLE':
+        return False, "This email address appears to be undeliverable. Please use a different email."
+    if data.get('is_disposable_email', {}).get('value'):
+        return False, "Disposable/temporary email addresses aren't allowed. Please use a permanent email address."
+
+    return True, None
+
+
 class LoginForm(forms.Form):
     username = forms.CharField(
-        max_length=150, 
+        max_length=150,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Enter username'})
     )
     password = forms.CharField(
@@ -38,8 +76,7 @@ class RegisterForm(forms.ModelForm):
     class Meta:
         model = CustomUser
         fields = [
-            'username', 'first_name', 'last_name', 'email', 'role', 
-            'ghana_card_number', 'ghana_card_front', 'ghana_card_back', 'profile_image'
+            'username', 'first_name', 'last_name', 'email', 'role', 'profile_image'
         ]
         widgets = {
             'username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Create username (Optional)'}),
@@ -47,18 +84,13 @@ class RegisterForm(forms.ModelForm):
             'last_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Last name'}),
             'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'Email address'}),
             'role': forms.Select(attrs={'class': 'form-control'}),
-            'ghana_card_number': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. GHA-123456789-0'}),
-            'ghana_card_front': forms.FileInput(attrs={'class': 'form-control'}),
-            'ghana_card_back': forms.FileInput(attrs={'class': 'form-control'}),
             'profile_image': forms.FileInput(attrs={'class': 'form-control'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['username'].required = False
-        self.fields['ghana_card_front'].required = True
-        self.fields['ghana_card_back'].required = True
-        self.fields['profile_image'].required = True
+        self.fields['profile_image'].required = False
         # FR-01: public registration may only self-select Poster or Developer.
         # The 'admin' choice is restricted to this ChoiceField's valid set so a
         # crafted POST (role=admin) is rejected by Django's own validation.
@@ -72,6 +104,11 @@ class RegisterForm(forms.ModelForm):
             raise forms.ValidationError(
                 "Enter a valid email address, e.g. name@gmail.com or name@yahoo.com."
             )
+
+        is_deliverable, error = check_email_deliverability(email)
+        if not is_deliverable:
+            raise forms.ValidationError(error)
+
         return email
 
     def clean_password(self):
@@ -87,22 +124,6 @@ class RegisterForm(forms.ModelForm):
             raise forms.ValidationError(exc.messages)
         return password
 
-    def clean_ghana_card_number(self):
-        raw = self.cleaned_data.get("ghana_card_number", "")
-        normalized = raw.strip().upper()
-
-        if not GHANA_CARD_PATTERN.match(normalized):
-            raise forms.ValidationError("Invalid Ghana Card number format. Format must be GHA-XXXXXXXXX-X")
-
-        # FR-08: prevent duplicate registrations using the same Ghana Card number.
-        # The stored value is encrypted, so duplicates are detected via the
-        # deterministic hash instead of a direct field lookup.
-        card_hash = CustomUser.hash_ghana_card_number(normalized)
-        if CustomUser.objects.filter(ghana_card_number_hash=card_hash).exists():
-            raise forms.ValidationError("This Ghana Card number is already registered to an account.")
-
-        return normalized
-
     def clean(self):
         cleaned_data = super().clean()
         password = cleaned_data.get("password")
@@ -117,7 +138,7 @@ class ProfileForm(forms.ModelForm):
     class Meta:
         model = CustomUser
         fields = [
-            'first_name', 'last_name', 'profile_image', 
+            'first_name', 'last_name', 'profile_image',
             'github_url', 'linkedin_url'
         ]
         widgets = {
@@ -136,7 +157,7 @@ class UserAdminCreateForm(forms.ModelForm):
 
     class Meta:
         model = CustomUser
-        fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active']
+        fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active', 'is_verified']
         widgets = {
             'username': forms.TextInput(attrs={'class': 'form-control'}),
             'first_name': forms.TextInput(attrs={'class': 'form-control'}),
@@ -144,6 +165,7 @@ class UserAdminCreateForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'role': forms.Select(attrs={'class': 'form-control'}),
             'is_active': forms.CheckboxInput(),
+            'is_verified': forms.CheckboxInput(),
         }
 
     def clean_email(self):
@@ -174,7 +196,7 @@ class UserAdminUpdateForm(forms.ModelForm):
     """Admin-only: edit profile fields, role, active/suspended status (item 1)."""
     class Meta:
         model = CustomUser
-        fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active']
+        fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active', 'is_verified']
         widgets = {
             'username': forms.TextInput(attrs={'class': 'form-control'}),
             'first_name': forms.TextInput(attrs={'class': 'form-control'}),
@@ -182,6 +204,7 @@ class UserAdminUpdateForm(forms.ModelForm):
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'role': forms.Select(attrs={'class': 'form-control'}),
             'is_active': forms.CheckboxInput(),
+            'is_verified': forms.CheckboxInput(),
         }
 
     def clean_email(self):

@@ -191,14 +191,6 @@ CORS_ALLOWED_ORIGINS = [
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Ghana Card encryption (FR-03/NFR-04). TEMPORARY: still referenced by
-# users/fields.py::EncryptedCharField until item 6 removes the Ghana Card
-# fields entirely — do not delete this before that migration lands.
-GHANA_CARD_ENCRYPTION_KEY = env(
-    "GHANA_CARD_ENCRYPTION_KEY",
-    default="OqCq0AoD3wT8pMEp6_qQNpghUmdGORBKhXamoKM-2ZU=",
-)
-
 # Production file storage (Cloudinary) — SRS 4.3 keeps local filesystem for
 # development and only switches to Cloudinary when it's actually configured.
 CLOUDINARY_URL = env("CLOUDINARY_URL", default=None)

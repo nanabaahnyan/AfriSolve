@@ -28,9 +28,9 @@ from users.views import (
 
 
 def _deny_private_media(request, path):
-    """Ghana Card images live under media/private/ and must only ever be
-    reachable through the access-controlled `ghana_card_image` view (NFR-05),
-    never served directly as static files even in development."""
+    """Defensive block on media/private/ — historically held Ghana Card
+    images (removed in item 6), kept as a guard against ever serving
+    anything under this path directly as a static file."""
     raise Http404()
 
 

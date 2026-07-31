@@ -60,9 +60,9 @@
         <div class="stat-label">Total Escrow Volume</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;"><i data-lucide="id-card" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ pending_verifications|length }}</div>
-        <div class="stat-label">Ghana Cards Pending</div>
+        <div style="font-size: 2rem;"><i data-lucide="mail-warning" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+        <div class="stat-value">{{ unverified_users_count }}</div>
+        <div class="stat-label">Unverified Users</div>
     </div>
 </div>
 
@@ -89,19 +89,6 @@
     </div>
 </div>
 {% endif %}
-
-<!-- Ghana Card Verification Queue -->
-<div class="card" style="padding: 0; margin-top: 2rem;">
-    <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
-        <div>
-            <h3 style="font-size: 1.3rem;">Ghana Card Verification</h3>
-            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">Review pending identity verifications</p>
-        </div>
-        <a href="{% url 'verification_queue' %}" class="btn btn-primary">
-            {{ pending_verifications|length }} Pending — Review
-        </a>
-    </div>
-</div>
 
 <!-- Escrow Management -->
 <div class="card" style="padding: 0; margin-top: 2rem;">
@@ -176,6 +163,7 @@
                             <a href="{% url 'user_profile_detail' app.developer.id %}" style="font-size: 1.1rem; font-weight: 850; color: var(--primary); text-decoration: none;">
                                 @{{ app.developer.username }}
                             </a>
+                            {% include "partials/verified_badge.html" with badge_user=app.developer %}
                             <span class="badge badge-open" style="font-size: 0.65rem;">Proposal</span>
                         </div>
                         <p style="color: var(--text); font-size: 1rem; margin-bottom: 0.75rem;">
@@ -391,7 +379,7 @@
                     </div>
                     <div style="border-top: 1px solid var(--border); padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.85rem; color: var(--text-muted);">
-                            <i data-lucide="crown" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Lead: <strong>@{{ team.leader.username }}</strong>
+                            <i data-lucide="crown" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Lead: <strong>@{{ team.leader.username }}</strong> {% include "partials/verified_badge.html" with badge_user=team.leader %}
                         </span>
                         <a href="{% url 'teams:detail' team.id %}" style="font-weight: 700; color: var(--primary); text-decoration: none; font-size: 0.9rem;">View Team &rarr;</a>
                     </div>

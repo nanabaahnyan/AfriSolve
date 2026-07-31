@@ -28,11 +28,14 @@
                     {{ request.user.get_role_display }}
                 </span>
                 {% if request.user.is_verified %}
-                <span class="badge" style="background-color:var(--success-bg);color:var(--success);font-weight:bold;" title="Ghana Card verified by an admin">✅ Verified</span>
-                {% elif request.user.verification_status == 'rejected' %}
-                <span class="badge" style="background-color:var(--danger-bg);color:var(--danger);font-weight:bold;" title="{{ request.user.verification_rejection_reason }}">❌ Rejected</span>
+                <span class="badge" style="background-color:var(--success-bg);color:var(--success);font-weight:bold;display:inline-flex;align-items:center;gap:0.3rem;" title="Verified {{ request.user.get_role_display }}">
+                  <i data-lucide="badge-check" style="width:13px;height:13px;" aria-hidden="true"></i> Verified
+                </span>
                 {% else %}
-                <span class="badge" style="background-color:var(--warning-bg);color:var(--warning);font-weight:bold;">⏳ Pending Verification</span>
+                <span class="badge" style="background-color:var(--warning-bg);color:var(--warning);font-weight:bold;display:inline-flex;align-items:center;gap:0.3rem;">
+                  <i data-lucide="mail-warning" style="width:13px;height:13px;" aria-hidden="true"></i> Email Not Verified
+                </span>
+                <form method="POST" action="{% url 'resend_verification' %}">{% csrf_token %}<button type="submit" class="btn btn-secondary" style="padding:0.3rem 0.8rem;font-size:0.75rem;">Resend Verification Email</button></form>
                 {% endif %}
             </div>
 

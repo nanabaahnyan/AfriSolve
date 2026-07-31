@@ -10,19 +10,6 @@
             <p style="color: var(--text-muted); font-size: 0.95rem;">Join the AfriSolve marketplace and start solving problems</p>
         </div>
 
-        <!-- Step indicator -->
-        <div style="display:flex;align-items:center;justify-content:center;gap:0.75rem;margin-bottom:2rem;">
-            <div id="step-indicator-1" style="display:flex;align-items:center;gap:0.5rem;">
-                <span class="step-dot step-dot-active" style="width:1.75rem;height:1.75rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.85rem;background:var(--primary);color:#fff;">1</span>
-                <span style="font-size:0.85rem;font-weight:700;color:var(--text-primary);">Account Details</span>
-            </div>
-            <div style="width:2.5rem;height:2px;background:var(--border);"></div>
-            <div id="step-indicator-2" style="display:flex;align-items:center;gap:0.5rem;opacity:0.5;">
-                <span class="step-dot" style="width:1.75rem;height:1.75rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.85rem;background:var(--bg-secondary);color:var(--text-muted);border:1.5px solid var(--border);">2</span>
-                <span style="font-size:0.85rem;font-weight:700;color:var(--text-muted);">Identity Verification</span>
-            </div>
-        </div>
-
         {% if form.errors %}
         <div style="margin-bottom:1.5rem;padding:0.85rem 1.1rem;border-radius:10px;background:var(--danger-bg);color:var(--danger);font-weight:600;font-size:0.9rem;">Please double check the highlighted fields below.</div>
         {% endif %}
@@ -30,107 +17,68 @@
         <form method="POST" enctype="multipart/form-data" id="register-form">
             {% csrf_token %}
 
-            <!-- ===================== STEP 1: Account Details ===================== -->
-            <div id="step-1">
-                <div class="grid grid-cols-2">
-                    <div class="form-group">
-                        <label for="id_first_name" class="form-label">First Name</label>
-                        {{ form.first_name }}
-                    </div>
-                    <div class="form-group">
-                        <label for="id_last_name" class="form-label">Last Name</label>
-                        {{ form.last_name }}
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2">
-                    <div class="form-group">
-                        <label for="id_username" class="form-label">Username (Optional)</label>
-                        {{ form.username }}
-                        <small style="color: var(--text-muted); font-size: 0.75rem;">If blank, one will be auto-generated.</small>
-                    </div>
-                    <div class="form-group">
-                        <label for="id_email" class="form-label">Email Address</label>
-                        {{ form.email }}
-                        <small id="email-hint" style="color: var(--text-muted); font-size: 0.75rem;">e.g. name@gmail.com, name@yahoo.com</small>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2">
-                    <div class="form-group">
-                        <label for="id_password" class="form-label">Password</label>
-                        {{ form.password }}
-                        <div id="password-strength" style="margin-top:0.5rem;">
-                            <div style="height:4px;border-radius:999px;background:var(--border);overflow:hidden;">
-                                <div id="password-strength-bar" style="height:100%;width:0%;background:var(--danger);transition:width 0.25s ease, background-color 0.25s ease;"></div>
-                            </div>
-                            <ul style="list-style:none;margin:0.5rem 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0.25rem;font-size:0.72rem;color:var(--text-muted);">
-                                <li data-rule="length">○ 8+ characters</li>
-                                <li data-rule="upper">○ Uppercase letter</li>
-                                <li data-rule="lower">○ Lowercase letter</li>
-                                <li data-rule="digit">○ Number</li>
-                                <li data-rule="special">○ Special character</li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="id_confirm_password" class="form-label">Confirm Password</label>
-                        {{ form.confirm_password }}
-                    </div>
-                </div>
-
+            <div class="grid grid-cols-2">
                 <div class="form-group">
-                    <label for="id_role" class="form-label">I want to join as a:</label>
-                    {{ form.role }}
+                    <label for="id_first_name" class="form-label">First Name</label>
+                    {{ form.first_name }}
                 </div>
-
-                <div id="step-1-error" style="display:none;color:var(--danger);font-size:0.85rem;margin-top:0.5rem;"></div>
-
-                <button type="button" id="next-step-btn" class="btn btn-primary" style="width: 100%; font-weight: bold; padding: 0.9rem; margin-top: 1.5rem;" onclick="goToStep2()">
-                    Continue to Identity Verification →
-                </button>
-            </div>
-
-            <!-- ===================== STEP 2: Identity Verification ===================== -->
-            <div id="step-2" style="display:none;">
-                <div style="border-top: 2px solid var(--border); padding-top: 1.5rem;">
-                    <h3 style="font-size: 1.25rem; margin-bottom: 1rem; color: var(--primary);">Identity Verification (Ghana Card)</h3>
-                    <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.5rem; line-height: 1.5;">
-                        To maintain security on our platform, we require biometrics matching and Ghana Card details. Your card details are matched via OCR and facial recognition.
-                    </p>
-
-                    <div class="form-group">
-                        <label for="id_ghana_card_number" class="form-label">Ghana Card Number (national ID)</label>
-                        {{ form.ghana_card_number }}
-                    </div>
-
-                    <div class="grid grid-cols-2">
-                        <div class="form-group">
-                            <label for="id_ghana_card_front" class="form-label">Card Front Picture</label>
-                            {{ form.ghana_card_front }}
-                        </div>
-                        <div class="form-group">
-                            <label for="id_ghana_card_back" class="form-label">Card Back Picture</label>
-                            {{ form.ghana_card_back }}
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_profile_image" class="form-label">Selfie Picture (for face match)</label>
-                        {{ form.profile_image }}
-                        <small style="color: var(--text-muted); font-size: 0.75rem;">Make sure your face is well-lit and clearly visible.</small>
-                    </div>
-                </div>
-
-                <div style="display:flex;gap:0.75rem;margin-top:1.5rem;">
-                    <button type="button" class="btn btn-secondary" style="flex:0 0 auto;padding:0.9rem 1.5rem;" onclick="goToStep1()">
-                        ← Back
-                    </button>
-                    <button type="submit" class="btn btn-primary" style="flex:1;font-weight: bold; padding: 0.9rem;">
-                        Register &amp; Verify
-                    </button>
+                <div class="form-group">
+                    <label for="id_last_name" class="form-label">Last Name</label>
+                    {{ form.last_name }}
                 </div>
             </div>
+
+            <div class="grid grid-cols-2">
+                <div class="form-group">
+                    <label for="id_username" class="form-label">Username (Optional)</label>
+                    {{ form.username }}
+                    <small style="color: var(--text-muted); font-size: 0.75rem;">If blank, one will be auto-generated.</small>
+                </div>
+                <div class="form-group">
+                    <label for="id_email" class="form-label">Email Address</label>
+                    {{ form.email }}
+                    <small id="email-hint" style="color: var(--text-muted); font-size: 0.75rem;">e.g. name@gmail.com, name@yahoo.com — we'll send a verification link here.</small>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2">
+                <div class="form-group">
+                    <label for="id_password" class="form-label">Password</label>
+                    {{ form.password }}
+                    <div id="password-strength" style="margin-top:0.5rem;">
+                        <div style="height:4px;border-radius:999px;background:var(--border);overflow:hidden;">
+                            <div id="password-strength-bar" style="height:100%;width:0%;background:var(--danger);transition:width 0.25s ease, background-color 0.25s ease;"></div>
+                        </div>
+                        <ul style="list-style:none;margin:0.5rem 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0.25rem;font-size:0.72rem;color:var(--text-muted);">
+                            <li data-rule="length">○ 8+ characters</li>
+                            <li data-rule="upper">○ Uppercase letter</li>
+                            <li data-rule="lower">○ Lowercase letter</li>
+                            <li data-rule="digit">○ Number</li>
+                            <li data-rule="special">○ Special character</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="id_confirm_password" class="form-label">Confirm Password</label>
+                    {{ form.confirm_password }}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="id_role" class="form-label">I want to join as a:</label>
+                {{ form.role }}
+            </div>
+
+            <div class="form-group">
+                <label for="id_profile_image" class="form-label">Profile Picture (Optional)</label>
+                {{ form.profile_image }}
+            </div>
+
+            <div id="form-error" style="display:none;color:var(--danger);font-size:0.85rem;margin-top:0.5rem;"></div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; font-weight: bold; padding: 0.9rem; margin-top: 1.5rem;" onclick="return validateRegisterForm();">
+                Create Account
+            </button>
         </form>
 
         <div style="text-align: center; margin-top: 1.5rem; font-size: 0.95rem; border-top: 1px solid var(--border); padding-top: 1.25rem;">
@@ -189,22 +137,22 @@ function updatePasswordStrength() {
 
 document.getElementById('id_password').addEventListener('input', updatePasswordStrength);
 
-function goToStep2() {
-    const errorBox = document.getElementById('step-1-error');
+function validateRegisterForm() {
+    const errorBox = document.getElementById('form-error');
     const required = ['id_first_name', 'id_last_name', 'id_email', 'id_password', 'id_confirm_password'];
     const missing = required.some(id => !fieldFilled(id));
 
     if (missing) {
-        errorBox.textContent = 'Please fill in all required fields before continuing.';
+        errorBox.textContent = 'Please fill in all required fields.';
         errorBox.style.display = 'block';
-        return;
+        return false;
     }
 
     const email = document.getElementById('id_email').value.trim();
     if (!EMAIL_PATTERN.test(email)) {
         errorBox.textContent = 'Enter a valid email address, e.g. name@gmail.com or name@yahoo.com.';
         errorBox.style.display = 'block';
-        return;
+        return false;
     }
 
     const password = document.getElementById('id_password').value;
@@ -212,63 +160,16 @@ function goToStep2() {
     if (!updatePasswordStrength()) {
         errorBox.textContent = 'Password must be 8+ characters with an uppercase letter, a lowercase letter, a number, and a special character.';
         errorBox.style.display = 'block';
-        return;
+        return false;
     }
     if (password !== confirmPassword) {
         errorBox.textContent = 'Passwords do not match.';
         errorBox.style.display = 'block';
-        return;
+        return false;
     }
 
     errorBox.style.display = 'none';
-    document.getElementById('step-1').style.display = 'none';
-    document.getElementById('step-2').style.display = 'block';
-
-    // Update step indicator
-    document.querySelectorAll('#step-indicator-1 .step-dot, #step-indicator-1 span')[0];
-    const dot1 = document.querySelector('#step-indicator-1 .step-dot');
-    const dot2 = document.querySelector('#step-indicator-2 .step-dot');
-    dot1.style.background = 'var(--success)';
-    dot1.textContent = '✓';
-    document.getElementById('step-indicator-2').style.opacity = '1';
-    dot2.style.background = 'var(--primary)';
-    dot2.style.color = '#fff';
-    dot2.style.border = 'none';
-    document.querySelector('#step-indicator-2 span:last-child').style.color = 'var(--text-primary)';
-
-    window.scrollTo({ top: document.getElementById('register-form').offsetTop - 100, behavior: 'smooth' });
+    return true;
 }
-
-function goToStep1() {
-    document.getElementById('step-2').style.display = 'none';
-    document.getElementById('step-1').style.display = 'block';
-}
-
-// Pressing Enter while on step 1 advances to step 2 instead of submitting the form early.
-document.getElementById('step-1').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        goToStep2();
-    }
-});
-
-// If the server re-rendered this page because of a step-2-specific error
-// (bad Ghana Card / OCR / face-match failure), land the user back on step 2
-// instead of hiding the error behind step 1.
-{% if show_step_2 %}
-document.addEventListener('DOMContentLoaded', function() {
-    document.getElementById('step-1').style.display = 'none';
-    document.getElementById('step-2').style.display = 'block';
-    const dot1 = document.querySelector('#step-indicator-1 .step-dot');
-    const dot2 = document.querySelector('#step-indicator-2 .step-dot');
-    dot1.style.background = 'var(--success)';
-    dot1.textContent = '✓';
-    document.getElementById('step-indicator-2').style.opacity = '1';
-    dot2.style.background = 'var(--primary)';
-    dot2.style.color = '#fff';
-    dot2.style.border = 'none';
-    document.querySelector('#step-indicator-2 span:last-child').style.color = 'var(--text-primary)';
-});
-{% endif %}
 </script>
 {% endblock %}

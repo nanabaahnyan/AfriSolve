@@ -6,38 +6,56 @@ from .serializers import CustomUserSerializer, ChangePasswordSerializer
 from problems.models import Problem, Application
 from teams.models import Team
 from problems.serializers import ApplicationSerializer
-from .verification import verify_ghana_card_logic
 
 class IsAdminRoleUser(permissions.BasePermission):
     """Allows access to users who are either Django staff or have the 'admin' role."""
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and (request.user.role == 'admin' or request.user.is_staff))
 
+
+# ==========================================
+# Email verification (item 6, replaces Ghana Card KYC)
+# ==========================================
+EMAIL_VERIFY_SALT = "email-verify"
+EMAIL_VERIFY_MAX_AGE = 24 * 60 * 60  # 24 hours
+
+
+def send_verification_email(user, request):
+    """Sends the verification link directly via send_mail rather than the
+    notify() helper — notify() skips email when the user has
+    email_notifications=False, but verification is not an optional
+    notification the user can opt out of and still expect to verify."""
+    from django.conf import settings
+    from django.core.mail import send_mail
+    from AfriSolve.signing_utils import make_token
+    from notifications.models import Notification
+
+    token = make_token({'user_id': user.id}, salt=EMAIL_VERIFY_SALT)
+    verify_url = request.build_absolute_uri(f"/users/verify-email/{token}/")
+    message = (
+        f"Welcome to AfriSolve Hub! Confirm your email address to unlock posting, "
+        f"applying, and joining teams: {verify_url}\n\nThis link expires in 24 hours."
+    )
+    Notification.objects.create(user=user, message=f"Confirm your email: {verify_url}")
+    send_mail(
+        subject="AfriSolve Hub: Confirm your email address",
+        message=message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[user.email],
+        fail_silently=True,
+    )
+
 class RegisterView(generics.CreateAPIView):
+    """Item 6: no identity verification blocks registration anymore — the
+    account is created immediately (unverified) and a signed email
+    verification link is sent. See send_verification_email below."""
     queryset = CustomUser.objects.all()
     permission_classes = (AllowAny,)
     serializer_class = CustomUserSerializer
 
-    def create(self, request, *args, **kwargs):
-        # 1. Identity Verification
-        card_front = request.FILES.get('ghana_card_front')
-        card_back = request.FILES.get('ghana_card_back')
-        card_number = request.data.get('ghana_card_number')
-        selfie = request.FILES.get('profile_image')
-
-        if not all([card_front, card_back, card_number, selfie]):
-            return Response({"error": "Missing required verification data."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Performance note: This takes a few seconds
-        verification = verify_ghana_card_logic(card_front, card_number, selfie)
-
-        if not (verification["id_match"] and verification["face_match"]):
-            return Response({
-                "error": verification["error"] or "Identity verification failed."
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        # 2. Proceed with registration if verified
-        return super().create(request, *args, **kwargs)
+    def perform_create(self, serializer):
+        user = serializer.save()
+        send_verification_email(user, self.request)
 
 class UserListView(generics.ListAPIView):
     queryset = CustomUser.objects.all()
@@ -107,6 +125,7 @@ import random
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.db.models import Avg
 from .forms import LoginForm, RegisterForm, ProfileForm, SettingsForm
 from problems.models import Problem, Application
@@ -175,33 +194,16 @@ def login_view(request):
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
-        
+
     default_role = request.GET.get("role", "poster")
     if default_role not in ["poster", "developer"]:
         default_role = "poster"
 
-    IDENTITY_STEP_FIELDS = {'ghana_card_number', 'ghana_card_front', 'ghana_card_back', 'profile_image'}
-
     if request.method == "POST":
         form = RegisterForm(request.POST, request.FILES)
         if form.is_valid():
-            # 1. Identity Verification
-            card_front = request.FILES.get('ghana_card_front')
-            card_back = request.FILES.get('ghana_card_back')
-            card_number = form.cleaned_data.get('ghana_card_number')
-            selfie = request.FILES.get('profile_image')
-
-            # Performance note: This takes a few seconds
-            verification = verify_ghana_card_logic(card_front, card_number, selfie)
-
-            if not (verification["id_match"] and verification["face_match"]):
-                err_msg = verification["error"] or "Identity verification failed."
-                messages.error(request, err_msg)
-                return render(request, "register.html", {"form": form, "default_role": default_role, "show_step_2": True})
-
-            # 2. Save User
             user = form.save(commit=False)
-            
+
             # Generate username if not provided
             if not user.username:
                 first = form.cleaned_data.get('first_name', '').lower()
@@ -209,46 +211,84 @@ def register_view(request):
                 random_num = random.randint(1000, 9999)
                 base_username = f"{first}_{last}" if first and last else "user"
                 username = f"{base_username}_{random_num}"
-                
+
                 # Ensure uniqueness
                 while CustomUser.objects.filter(username=username).exists():
                     random_num = random.randint(1000, 9999)
                     username = f"{base_username}_{random_num}"
-                
+
                 user.username = username
 
             # Set password securely
             user.set_password(form.cleaned_data["password"])
             user.is_staff = (user.role == "admin")
-            user.verification_status = "pending"
             user.save()
 
-            # FR-04: notify admins a new Ghana Card submission needs review.
-            from notifications.utils import notify
-            for admin in CustomUser.objects.filter(role="admin"):
-                notify(
-                    admin,
-                    f"\U0001F4C7 New account '{user.username}' has registered and its Ghana Card is awaiting verification.",
-                    subject="AfriSolve Hub: Ghana Card verification needed",
-                )
+            send_verification_email(user, request)
 
             auth.login(request, user)
             messages.success(
                 request,
                 f"Registration successful! Welcome to AfriSolve, {user.username}! "
-                "Your Ghana Card is pending admin verification — you'll be notified once it's approved.",
+                "We've sent a verification link to your email — confirm it to unlock posting, "
+                "applying, and joining teams.",
             )
             return redirect("dashboard")
         else:
             for field, errors in form.errors.items():
                 for error in errors:
                     messages.error(request, f"{field.capitalize()}: {error}")
-            show_step_2 = bool(IDENTITY_STEP_FIELDS & set(form.errors.keys()))
-            return render(request, "register.html", {"form": form, "default_role": default_role, "show_step_2": show_step_2})
+            return render(request, "register.html", {"form": form, "default_role": default_role})
     else:
         form = RegisterForm(initial={"role": default_role})
 
     return render(request, "register.html", {"form": form, "default_role": default_role})
+
+
+@login_required
+def verify_email_view(request, token):
+    from AfriSolve.signing_utils import read_token
+
+    payload = read_token(token, salt=EMAIL_VERIFY_SALT, max_age=EMAIL_VERIFY_MAX_AGE)
+    if not payload:
+        messages.error(request, "This verification link is invalid or has expired. Request a new one below.")
+        return redirect("dashboard")
+
+    if payload.get('user_id') != request.user.id:
+        messages.error(request, "This verification link belongs to a different account. Log in as that account to use it.")
+        return redirect("dashboard")
+
+    if not request.user.is_verified:
+        from django.utils import timezone
+        request.user.is_verified = True
+        request.user.verified_at = timezone.now()
+        request.user.save(update_fields=['is_verified', 'verified_at'])
+        messages.success(request, "Your email is verified! You can now post problems, apply, and join teams.")
+    else:
+        messages.info(request, "Your email is already verified.")
+
+    return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def resend_verification_view(request):
+    from django.core.cache import cache
+
+    user = request.user
+    if user.is_verified:
+        messages.info(request, "Your email is already verified.")
+        return redirect("dashboard")
+
+    cache_key = f"resend-verification:{user.id}"
+    if cache.get(cache_key):
+        messages.error(request, "You can only request one verification email every 5 minutes. Please wait and try again.")
+        return redirect("dashboard")
+
+    send_verification_email(user, request)
+    cache.set(cache_key, True, timeout=5 * 60)
+    messages.success(request, "Verification email sent — check your inbox.")
+    return redirect("dashboard")
 
 def logout_view(request):
     auth.logout(request)
@@ -267,7 +307,6 @@ def dashboard_view(request):
         from problems.models import Escrow
 
         pending_apps = Application.objects.filter(status='pending').order_by('-created_at')
-        pending_verifications = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
 
         # FR-42: Escrow Management — all active (non-terminal) deposits.
         active_escrows = Escrow.objects.exclude(
@@ -288,6 +327,7 @@ def dashboard_view(request):
         total_escrow_volume = Escrow.objects.exclude(status='cancelled').aggregate(
             total=Sum('agreed_cost')
         )['total'] or 0
+        unverified_users_count = CustomUser.objects.filter(is_verified=False, is_deleted=False).count()
 
         context = {
             "total_users": CustomUser.objects.count(),
@@ -295,12 +335,12 @@ def dashboard_view(request):
             "completed_problems": completed_problems_count,
             "teams_created": Team.objects.count(),
             "pending_approvals": pending_apps,
-            "pending_verifications": pending_verifications,
             "active_escrows": active_escrows,
             "completion_rate": completion_rate,
             "problems_by_region": problems_by_region,
             "active_developers_count": active_developers_count,
             "total_escrow_volume": total_escrow_volume,
+            "unverified_users_count": unverified_users_count,
             "is_admin": True
         }
     elif is_developer:
@@ -460,13 +500,12 @@ def user_detail_view(request, pk):
         target_user.role = new_role
         target_user.is_staff = (new_role == 'admin')
 
-        card_number = request.POST.get('ghana_card_number', '').strip()
-        if card_number:
-            target_user.ghana_card_number = card_number
-        if request.FILES.get('ghana_card_front'):
-            target_user.ghana_card_front = request.FILES['ghana_card_front']
-        if request.FILES.get('ghana_card_back'):
-            target_user.ghana_card_back = request.FILES['ghana_card_back']
+        was_verified = target_user.is_verified
+        target_user.is_verified = bool(request.POST.get('is_verified'))
+        if target_user.is_verified and not was_verified:
+            from django.utils import timezone
+            target_user.verified_at = timezone.now()
+
         if new_password:
             target_user.set_password(new_password)
 
@@ -479,118 +518,9 @@ def user_detail_view(request, pk):
     completed_count = assigned_problems.filter(status='completed').count()
     active_count = assigned_problems.exclude(status='completed').count()
 
-    # NFR-05: Ghana Card number/images are admin-only, and every view is logged.
-    if is_admin_viewer and target_user != request.user:
-        from .models import GhanaCardAccessLog
-        GhanaCardAccessLog.objects.create(accessed_user=target_user, accessed_by=request.user)
-
     context = {
         "profile_user": target_user,
         "completed_count": completed_count,
         "active_count": active_count,
-        "can_view_ghana_card": is_admin_viewer,
-        "can_view_card_number": request.user.is_superuser,
     }
     return render(request, "users/detail.html", context)
-
-
-# ==========================================
-# Ghana Card Admin Verification (FR-04 to FR-08, NFR-05)
-# ==========================================
-from django.http import FileResponse, Http404
-from .models import GhanaCardAccessLog
-
-
-def _is_admin_user(user):
-    return user.is_authenticated and (user.is_staff or user.role == 'admin')
-
-
-@login_required
-def verification_queue_view(request):
-    if not _is_admin_user(request.user):
-        messages.error(request, "Admin access required.")
-        return redirect("dashboard")
-
-    pending_users = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
-    return render(request, "users/verification_queue.html", {
-        "pending_users": pending_users,
-    })
-
-
-@login_required
-def verification_review_view(request, pk):
-    """Full-detail review page for a single pending registration: Ghana Card
-    number, front/back images, the signup selfie, and the applicant's basic
-    info, so an admin can cross-check everything before approving/rejecting."""
-    if not _is_admin_user(request.user):
-        messages.error(request, "Admin access required.")
-        return redirect("dashboard")
-
-    target = get_object_or_404(CustomUser, pk=pk)
-
-    # NFR-05: every admin view of a user's Ghana Card data is logged.
-    GhanaCardAccessLog.objects.create(accessed_user=target, accessed_by=request.user)
-
-    return render(request, "users/verification_review.html", {"target": target})
-
-
-@login_required
-def verification_decide_view(request, pk):
-    if not _is_admin_user(request.user):
-        messages.error(request, "Admin access required.")
-        return redirect("dashboard")
-
-    target = get_object_or_404(CustomUser, pk=pk)
-
-    if request.method == "POST":
-        from notifications.utils import notify
-        action = request.POST.get("action")
-
-        if action == "approve":
-            target.verification_status = "verified"
-            target.verified_at = timezone_now()
-            target.verified_by = request.user
-            target.save()
-            notify(
-                target,
-                "✅ Your Ghana Card has been verified! You now have full access to post problems and apply for projects.",
-                subject="AfriSolve Hub: Ghana Card verified",
-            )
-            messages.success(request, f"{target.username}'s Ghana Card has been verified.")
-        elif action == "reject":
-            reason = request.POST.get("reason", "").strip() or "Submitted Ghana Card could not be verified."
-            target.verification_status = "rejected"
-            target.verification_rejection_reason = reason
-            target.verified_by = request.user
-            target.save()
-            notify(
-                target,
-                f"❌ Your Ghana Card submission was rejected: {reason}. Please update your profile with a valid card.",
-                subject="AfriSolve Hub: Ghana Card verification rejected",
-            )
-            messages.success(request, f"{target.username}'s Ghana Card submission was rejected.")
-        else:
-            messages.error(request, "Invalid action.")
-
-    return redirect("verification_queue")
-
-
-@login_required
-def ghana_card_image_view(request, pk, side):
-    """Serves Ghana Card images only to admins, logging every access (NFR-05)."""
-    if not _is_admin_user(request.user):
-        raise Http404()
-
-    target = get_object_or_404(CustomUser, pk=pk)
-    image_field = target.ghana_card_front if side == "front" else target.ghana_card_back if side == "back" else None
-    if not image_field:
-        raise Http404()
-
-    GhanaCardAccessLog.objects.create(accessed_user=target, accessed_by=request.user)
-
-    return FileResponse(image_field.open('rb'), content_type='image/jpeg')
-
-
-def timezone_now():
-    from django.utils import timezone
-    return timezone.now()

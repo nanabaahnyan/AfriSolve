@@ -31,8 +31,10 @@ def user_admin_list_view(request):
         )
     if role in dict(CustomUser.ROLE_CHOICES):
         users = users.filter(role=role)
-    if verification in dict(CustomUser.VERIFICATION_STATUS_CHOICES):
-        users = users.filter(verification_status=verification)
+    if verification == 'verified':
+        users = users.filter(is_verified=True)
+    elif verification == 'unverified':
+        users = users.filter(is_verified=False)
     if date_from:
         users = users.filter(date_joined__date__gte=date_from)
     if date_to:
@@ -44,7 +46,6 @@ def user_admin_list_view(request):
     return render(request, "users/admin_list.html", {
         "page_obj": page_obj,
         "role_choices": CustomUser.ROLE_CHOICES,
-        "verification_choices": CustomUser.VERIFICATION_STATUS_CHOICES,
         "q": q, "role": role, "verification": verification,
         "date_from": date_from, "date_to": date_to,
     })

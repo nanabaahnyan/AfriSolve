@@ -9,7 +9,9 @@ from .tasks import expire_stale_invitations
 
 
 def make_dev(username):
-    return CustomUser.objects.create_user(username=username, role='developer', password='pass123!')
+    # is_verified=True — these tests exercise team business logic, not the
+    # item 6 email-verification gate (covered separately in users/tests.py).
+    return CustomUser.objects.create_user(username=username, role='developer', password='pass123!', is_verified=True)
 
 
 class TeamInviteFlowTestCase(TestCase):

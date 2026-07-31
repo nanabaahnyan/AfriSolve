@@ -13,10 +13,13 @@
     </div>
     {% elif not request.user.is_verified and not request.user.is_staff %}
     <div class="card" style="text-align:center;padding:3rem 2rem;">
-      <div style="font-size:3rem;margin-bottom:1rem;">⏳</div>
-      <h2 style="font-size:1.4rem;font-weight:800;color:var(--text-primary);margin-bottom:0.75rem;">Verification Pending</h2>
-      <p style="color:var(--text-muted);margin-bottom:1.5rem;">Your Ghana Card is awaiting admin verification. You'll be able to post problems once it's approved.</p>
-      <a href="{% url 'dashboard' %}" class="btn btn-primary">Go to Dashboard</a>
+      <div style="margin-bottom:1rem;"><i data-lucide="mail-warning" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
+      <h2 style="font-size:1.4rem;font-weight:800;color:var(--text-primary);margin-bottom:0.75rem;">Verify Your Email</h2>
+      <p style="color:var(--text-muted);margin-bottom:1.5rem;">Confirm your email address before posting a problem — check your inbox for the verification link.</p>
+      <div style="display:flex;gap:0.75rem;justify-content:center;">
+        <a href="{% url 'dashboard' %}" class="btn btn-secondary">Go to Dashboard</a>
+        <form method="POST" action="{% url 'resend_verification' %}">{% csrf_token %}<button type="submit" class="btn btn-primary">Resend Verification Email</button></form>
+      </div>
     </div>
     {% else %}
 

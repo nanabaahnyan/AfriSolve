@@ -89,9 +89,9 @@
 
                 {% if request.user.role == 'admin' or request.user.is_staff %}
                     <div class="sidebar-section-label">Admin</div>
-                    <a href="{% url 'verification_queue' %}" class="sidebar-link {% if url_name == 'verification_queue' %}active{% endif %}">
+                    <a href="{% url 'user_admin_list' %}?verification=unverified" class="sidebar-link {% if url_name == 'user_admin_list' %}active{% endif %}">
                         <i data-lucide="shield-check" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
-                        Verify Users
+                        Unverified Users
                     </a>
                 {% endif %}
             </nav>

@@ -29,7 +29,7 @@
       <span>•</span>
       <span><i data-lucide="map-pin" style="width:13px;height:13px;vertical-align:-2px;" aria-hidden="true"></i> {{ problem.location|default:"Remote" }}</span>
       <span>•</span>
-      <span>Posted by <strong style="color:var(--text-primary);">{{ problem.poster.username }}</strong></span>
+      <span>Posted by <strong style="color:var(--text-primary);">{{ problem.poster.username }}</strong> {% include "partials/verified_badge.html" with badge_user=problem.poster %}</span>
     </div>
 
     <h1 style="font-size:clamp(1.5rem,3vw,2.25rem);font-weight:800;color:var(--text-primary);margin-bottom:1.5rem;line-height:1.2;">
@@ -91,7 +91,8 @@
         {% elif request.user.role == 'developer' and problem.status == 'open' %}
           {% if not request.user.is_verified %}
             <p style="color:var(--warning);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;font-weight:600;">
-              ⏳ Your Ghana Card is still pending admin verification. You'll be able to apply once it's approved.
+              <i data-lucide="mail-warning" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Verify your email address before applying — check your inbox, or
+              <form method="POST" action="{% url 'resend_verification' %}" style="display:inline;">{% csrf_token %}<button type="submit" style="background:none;border:none;color:var(--primary);font-weight:700;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit;">resend the link</button></form>.
             </p>
           {% elif user_has_applied %}
             <p style="color:var(--text-muted);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;font-weight:600;">

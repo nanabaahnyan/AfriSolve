@@ -23,9 +23,7 @@
         <div style="flex:1;">
           <h1 style="color:#fff;font-size:1.75rem;font-weight:800;margin-bottom:0.2rem;display:flex;align-items:center;gap:0.5rem;">
             {{ profile_user.username }}
-            {% if profile_user.is_verified %}
-            <span title="Ghana Card verified" style="font-size:0.7rem;background:rgba(255,255,255,0.25);padding:0.15rem 0.6rem;border-radius:999px;font-weight:700;letter-spacing:0.03em;">✓ Verified</span>
-            {% endif %}
+            {% include "partials/verified_badge.html" with badge_user=profile_user %}
           </h1>
           <p style="color:rgba(255,255,255,0.75);">{{ profile_user.email }}</p>
         </div>
@@ -42,9 +40,6 @@
             <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:8px;border:1px solid var(--border);">
               <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Member Details</div>
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Joined: {{ profile_user.date_joined|date:"N j, Y" }}</p>
-              {% if can_view_card_number %}
-              <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Card No: {{ profile_user.ghana_card_number|default:"N/A" }}</p>
-              {% endif %}
               <p style="color:var(--text-primary);font-size:0.9rem;">Active Projects: {{ active_count }}</p>
             </div>
             <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:8px;border:1px solid var(--border);">
@@ -52,35 +47,6 @@
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Completed Projects: <strong style="color:var(--accent);">{{ completed_count }}</strong></p>
             </div>
           </div>
-
-          <!-- Ghana Card Images (NFR-05: admin-only, access logged) -->
-          {% if can_view_ghana_card %}
-          <div style="border-top:1px solid var(--border);padding-top:1.5rem;">
-            <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:1rem;">Identity Verification (Ghana Card) — Admin Only, Access Logged</div>
-            <div class="grid-2" style="gap:1.5rem;">
-              <div>
-                <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Front View</p>
-                <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
-                  {% if profile_user.ghana_card_front %}
-                  <img src="{% url 'ghana_card_image' profile_user.id 'front' %}" alt="Front" style="width:100%;height:100%;object-fit:contain;">
-                  {% else %}
-                  <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No image uploaded</span>
-                  {% endif %}
-                </div>
-              </div>
-              <div>
-                <p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.5rem;">Back View</p>
-                <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--bg-secondary);height:180px;display:flex;align-items:center;justify-content:center;">
-                  {% if profile_user.ghana_card_back %}
-                  <img src="{% url 'ghana_card_image' profile_user.id 'back' %}" alt="Back" style="width:100%;height:100%;object-fit:contain;">
-                  {% else %}
-                  <span style="color:var(--text-muted);font-style:italic;font-size:0.875rem;">No image uploaded</span>
-                  {% endif %}
-                </div>
-              </div>
-            </div>
-          </div>
-          {% endif %}
 
           {% if request.user.is_staff or request.user.role == 'admin' %}
           <div style="margin-top:1.5rem;display:flex;justify-content:flex-end;">
@@ -113,19 +79,9 @@
                   <option value="admin" {% if profile_user.role == 'admin' %}selected{% endif %}>Admin</option>
                 </select>
               </div>
-              <div class="form-group">
-                <label class="form-label">Ghana Card Number</label>
-                <input type="text" name="ghana_card_number" value="{{ profile_user.ghana_card_number|default:'' }}" class="form-control">
-              </div>
-            </div>
-            <div class="grid-2" style="gap:1.25rem;">
-              <div class="form-group">
-                <label class="form-label">Replace Front Image</label>
-                <input type="file" name="ghana_card_front" accept="image/*" class="form-control">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Replace Back Image</label>
-                <input type="file" name="ghana_card_back" accept="image/*" class="form-control">
+              <div class="form-group" style="display:flex;align-items:flex-end;gap:0.5rem;padding-bottom:0.6rem;">
+                <input type="checkbox" name="is_verified" id="edit-is-verified" {% if profile_user.is_verified %}checked{% endif %}>
+                <label class="form-label" for="edit-is-verified" style="margin:0;">Email verified</label>
               </div>
             </div>
             <div class="form-group">

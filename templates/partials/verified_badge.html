@@ -1,0 +1,12 @@
+{% comment %}
+Reusable verified-user badge (item 6). Usage: {% include "partials/verified_badge.html" with badge_user=some_user %}
+Renders nothing for an unverified user — absence, not a negative icon.
+{% endcomment %}
+{% if badge_user.is_verified %}
+<span
+  class="verified-badge"
+  title="Verified {{ badge_user.get_role_display }}"
+  aria-label="Verified {{ badge_user.get_role_display }}"
+  style="display:inline-flex;align-items:center;justify-content:center;width:1.05em;height:1.05em;border-radius:50%;background:var(--info);color:#fff;flex-shrink:0;vertical-align:-0.15em;"
+><i data-lucide="badge-check" style="width:100%;height:100%;padding:1px;box-sizing:border-box;" aria-hidden="true"></i></span>
+{% endif %}

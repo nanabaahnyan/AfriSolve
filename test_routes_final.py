@@ -9,10 +9,9 @@ c = Client()
 from users.models import CustomUser
 
 user, created = CustomUser.objects.get_or_create(
-    username='test_dev_checker_2', 
-    email='dev_checker_2@example.com', 
+    username='test_dev_checker_2',
+    email='dev_checker_2@example.com',
     role='developer',
-    ghana_card_number='GHA-987654321-0'
 )
 if created:
     user.set_password('pass123!')

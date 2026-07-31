@@ -7,12 +7,13 @@ import random
 class CustomUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
-        fields = ('id', 'username', 'email', 'role', 'password', 'date_joined', 'ghana_card_number', 'ghana_card_front', 'ghana_card_back', 'profile_image', 'first_name', 'last_name',
+        fields = ('id', 'username', 'email', 'role', 'password', 'date_joined', 'is_verified', 'profile_image', 'first_name', 'last_name',
                   'email_notifications', 'browser_notifications', 'marketing_notifications', 'update_notifications', 'public_profile', 'show_email',
                   'github_url', 'linkedin_url')
         extra_kwargs = {
             'password': {'write_only': True, 'required': False},
-            'username': {'required': False}
+            'username': {'required': False},
+            'is_verified': {'read_only': True},
         }
 
     def validate_role(self, value):
@@ -72,14 +73,13 @@ class CustomUserSerializer(serializers.ModelSerializer):
 
 class PublicUserSerializer(serializers.ModelSerializer):
     """Safe-to-embed subset of a user's fields for nesting inside other
-    serializers (problems, applications, messages, escrow agreements).
-    Deliberately excludes ghana_card_number/front/back — NFR-04/NFR-05
-    restrict that data to admins, but Problem/Application endpoints are
-    readable by any authenticated (or anonymous, for the open board) user,
-    so the full CustomUserSerializer must never be nested here."""
+    serializers (problems, applications, messages, escrow agreements) —
+    Problem/Application endpoints are readable by any authenticated (or
+    anonymous, for the open board) user, so the full CustomUserSerializer
+    must never be nested here."""
     class Meta:
         model = CustomUser
-        fields = ('id', 'username', 'role', 'profile_image', 'first_name', 'last_name', 'github_url', 'linkedin_url')
+        fields = ('id', 'username', 'role', 'is_verified', 'profile_image', 'first_name', 'last_name', 'github_url', 'linkedin_url')
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):

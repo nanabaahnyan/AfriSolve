@@ -28,7 +28,7 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
         <div>
           <h1 style="font-size:1.85rem;font-weight:800;margin-bottom:0.35rem;">{{ team.name }}</h1>
-          <p style="color:rgba(255,255,255,0.75);">Led by <strong>{{ team.leader.username }}</strong></p>
+          <p style="color:rgba(255,255,255,0.75);">Led by <strong>{{ team.leader.username }}</strong> {% include "partials/verified_badge.html" with badge_user=team.leader %}</p>
           {% if team.description %}
           <p style="color:rgba(255,255,255,0.75);font-size:0.875rem;margin-top:0.6rem;">{{ team.description }}</p>
           {% endif %}
@@ -55,7 +55,7 @@
             {{ m.developer.username|slice:":1"|upper }}
           </div>
           <div>
-            <div style="font-weight:700;color:var(--text-primary);font-size:0.9rem;">{{ m.developer.username }}</div>
+            <div style="font-weight:700;color:var(--text-primary);font-size:0.9rem;">{{ m.developer.username }} {% include "partials/verified_badge.html" with badge_user=m.developer %}</div>
             <div style="font-size:0.78rem;color:var(--text-muted);text-transform:capitalize;">{{ m.role }}
               {% if m.developer == team.leader %}<span style="color:var(--accent);font-weight:700;"> · Lead</span>{% endif %}
             </div>
