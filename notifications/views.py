@@ -5,12 +5,21 @@ from .models import Notification
 from .serializers import NotificationSerializer
 
 class NotificationListCreateView(generics.ListCreateAPIView):
+    """Personal notification feed (used by base.html's bell-badge poller).
+
+    Always scoped to the requesting user — an earlier is_staff bypass
+    returned every user's notifications to any admin/staff account here,
+    which is what caused admins to see "random" notifications that weren't
+    theirs. The separate admin "Manage Notifications" tool
+    (notification_list_view below) is a distinct SSR feature with its own
+    explicit all-notifications view; it doesn't use this API, so there's no
+    legitimate reason for this endpoint to ever return anyone else's
+    notifications.
+    """
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        if self.request.user.is_staff:
-            return Notification.objects.all().order_by('-created_at')
         return Notification.objects.filter(user=self.request.user).order_by('-created_at')
 
     def perform_create(self, serializer):
@@ -23,8 +32,6 @@ class NotificationDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        if self.request.user.is_staff:
-            return Notification.objects.all()
         return Notification.objects.filter(user=self.request.user)
 
     def perform_destroy(self, instance):
@@ -93,4 +100,3 @@ def notification_list_view(request):
         context['all_users'] = CustomUser.objects.order_by('username')
 
     return render(request, 'notifications/list.html', context)
-

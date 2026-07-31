@@ -262,12 +262,12 @@
             if (!container) return;
 
             var TAG_COLORS = {
-                success: { bg: 'var(--success-bg)', text: 'var(--success)' },
-                error: { bg: 'var(--danger-bg)', text: 'var(--danger)' },
-                danger: { bg: 'var(--danger-bg)', text: 'var(--danger)' },
-                warning: { bg: 'var(--warning-bg)', text: 'var(--warning)' },
-                info: { bg: 'var(--info-bg)', text: 'var(--info)' },
-                debug: { bg: 'var(--info-bg)', text: 'var(--info)' },
+                success: { bg: 'var(--success-bg)', text: 'var(--success)', icon: 'circle-check' },
+                error: { bg: 'var(--danger-bg)', text: 'var(--danger)', icon: 'circle-x' },
+                danger: { bg: 'var(--danger-bg)', text: 'var(--danger)', icon: 'circle-x' },
+                warning: { bg: 'var(--warning-bg)', text: 'var(--warning)', icon: 'triangle-alert' },
+                info: { bg: 'var(--info-bg)', text: 'var(--info)', icon: 'info' },
+                debug: { bg: 'var(--info-bg)', text: 'var(--info)', icon: 'info' },
             };
 
             function dismiss(toast) {
@@ -286,19 +286,30 @@
                     'box-shadow:0 8px 24px rgba(0,0,0,0.18);display:flex;align-items:center;justify-content:space-between;gap:0.75rem;' +
                     'opacity:0;transform:translateY(-12px);transition:opacity 0.25s ease, transform 0.25s ease;';
 
+                var body = document.createElement('div');
+                body.style.cssText = 'display:flex;align-items:center;gap:0.6rem;';
+
+                var icon = document.createElement('i');
+                icon.setAttribute('data-lucide', colors.icon);
+                icon.setAttribute('aria-hidden', 'true');
+                icon.style.cssText = 'width:1.15rem;height:1.15rem;flex-shrink:0;';
+                body.appendChild(icon);
+
                 var span = document.createElement('span');
                 span.textContent = text;
-                toast.appendChild(span);
+                body.appendChild(span);
+                toast.appendChild(body);
 
                 var closeBtn = document.createElement('button');
                 closeBtn.type = 'button';
-                closeBtn.textContent = '×';
                 closeBtn.setAttribute('aria-label', 'Dismiss');
-                closeBtn.style.cssText = 'background:none;border:none;cursor:pointer;color:inherit;font-weight:800;font-size:1.15rem;line-height:1;padding:0;flex-shrink:0;';
+                closeBtn.style.cssText = 'background:none;border:none;cursor:pointer;color:inherit;line-height:1;padding:0;flex-shrink:0;display:flex;';
+                closeBtn.innerHTML = '<i data-lucide="x" style="width:1rem;height:1rem;" aria-hidden="true"></i>';
                 closeBtn.onclick = function () { clearTimeout(timer); dismiss(toast); };
                 toast.appendChild(closeBtn);
 
                 container.appendChild(toast);
+                if (window.lucide) window.lucide.createIcons();
                 requestAnimationFrame(function () {
                     toast.style.opacity = '1';
                     toast.style.transform = 'translateY(0)';

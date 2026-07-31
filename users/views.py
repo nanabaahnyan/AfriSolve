@@ -303,7 +303,7 @@ def dashboard_view(request):
 
     if is_admin:
         # Load admin metrics
-        from django.db.models import Count, Sum
+        from django.db.models import Count
         from problems.models import Escrow
 
         pending_apps = Application.objects.filter(status='pending').order_by('-created_at')
@@ -313,34 +313,20 @@ def dashboard_view(request):
             status__in=['completed', 'cancelled', 'forfeited_by_developer', 'forfeited_by_poster']
         ).select_related('problem').order_by('-created_at')
 
-        # FR-45: analytics — problems by region, completion rate, active developers, total escrow volume.
-        total_problems = Problem.objects.count()
-        completed_problems_count = Problem.objects.filter(status='completed').count()
-        completion_rate = round((completed_problems_count / total_problems) * 100) if total_problems else 0
         problems_by_region = (
             Problem.objects.exclude(location__isnull=True).exclude(location__exact='')
             .values('location').annotate(count=Count('id')).order_by('-count')[:10]
         )
-        active_developers_count = CustomUser.objects.filter(
-            role='developer', assigned_problems__status__in=['assigned', 'in_progress']
-        ).distinct().count()
-        total_escrow_volume = Escrow.objects.exclude(status='cancelled').aggregate(
-            total=Sum('agreed_cost')
-        )['total'] or 0
-        unverified_users_count = CustomUser.objects.filter(is_verified=False, is_deleted=False).count()
 
+        # The numeric summary cards (total users/problems/teams/escrows,
+        # completion rate, etc.) are now populated live via the item 7
+        # analytics AJAX endpoint (problems.analytics_views) instead of being
+        # computed here — this avoids the duplicate stat-grids that used to
+        # show the same figures twice on this page.
         context = {
-            "total_users": CustomUser.objects.count(),
-            "active_problems": Problem.objects.exclude(status='completed').count(),
-            "completed_problems": completed_problems_count,
-            "teams_created": Team.objects.count(),
             "pending_approvals": pending_apps,
             "active_escrows": active_escrows,
-            "completion_rate": completion_rate,
             "problems_by_region": problems_by_region,
-            "active_developers_count": active_developers_count,
-            "total_escrow_volume": total_escrow_volume,
-            "unverified_users_count": unverified_users_count,
             "is_admin": True
         }
     elif is_developer:

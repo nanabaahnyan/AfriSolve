@@ -15,7 +15,7 @@ class ProblemListCreateView(generics.ListCreateAPIView):
             if self.request.user.role != 'poster' and not self.request.user.is_staff:
                 raise Exception("Only posters can create problems.")
             if not self.request.user.is_verified and not self.request.user.is_staff:
-                raise Exception("Your Ghana Card must be verified by an admin before you can post problems.")
+                raise Exception("Please verify your email address before posting a problem.")
             serializer.save(poster=self.request.user)
         except Exception as e:
             raise PermissionDenied(str(e))
@@ -53,13 +53,23 @@ class ApplicationCreateView(generics.CreateAPIView):
             if self.request.user.role != 'developer':
                 raise Exception("Only developers can apply for problems.")
             if not self.request.user.is_verified:
-                raise Exception("Your Ghana Card must be verified by an admin before you can apply for problems.")
+                raise Exception("Please verify your email address before applying for problems.")
 
             team = serializer.validated_data.get('team')
             if team and (team.leader != self.request.user or team.status != 'active'):
                 raise Exception("You can only apply on behalf of an active team you lead.")
 
-            serializer.save(developer=self.request.user)
+            application = serializer.save(developer=self.request.user)
+
+            # Was missing entirely: the poster previously had no way to know
+            # a new application came in short of manually checking their
+            # dashboard's proposals list.
+            from notifications.utils import notify
+            notify(
+                application.problem.poster,
+                f"New application from {self.request.user.username} for '{application.problem.title}'.",
+                subject=f"AfriSolve Hub: New application on '{application.problem.title}'",
+            )
         except Exception as e:
             raise PermissionDenied(str(e))
 
@@ -752,7 +762,7 @@ def problem_detail_view(request, pk):
         if user.role != 'developer':
             django_messages.error(request, 'Only developers can apply for problems.')
         elif not user.is_verified:
-            django_messages.error(request, 'Your Ghana Card must be verified by an admin before you can apply for problems.')
+            django_messages.error(request, 'Please verify your email address before applying for problems.')
         else:
             estimated_duration = request.POST.get('estimated_duration', '')
             message = request.POST.get('message', '')
@@ -773,6 +783,12 @@ def problem_detail_view(request, pk):
                     team=team,
                     estimated_duration=estimated_duration,
                     message=message,
+                )
+                from notifications.utils import notify
+                notify(
+                    problem.poster,
+                    f"New application from {user.username} for '{problem.title}'.",
+                    subject=f"AfriSolve Hub: New application on '{problem.title}'",
                 )
                 django_messages.success(request, 'Application submitted successfully!')
                 return redirect('problems:detail', pk=pk)
@@ -866,7 +882,7 @@ def problem_post_view(request):
         elif request.user.role != 'poster' and not request.user.is_staff:
             django_messages.error(request, 'Only Posters can submit problems.')
         elif not request.user.is_verified and not request.user.is_staff:
-            django_messages.error(request, 'Your Ghana Card must be verified by an admin before you can post problems.')
+            django_messages.error(request, 'Please verify your email address before posting a problem.')
         else:
             problem = Problem.objects.create(
                 title=title,

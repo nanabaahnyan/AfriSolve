@@ -101,12 +101,27 @@ def dashboard_analytics_view(request):
         },
         # Live summary cards (item 7 requirement: cards reflect real counts,
         # not just the charts) — unaffected by the date-range filter.
-        'summary': {
-            'total_users': CustomUser.objects.filter(is_deleted=False).count(),
-            'total_problems': Problem.objects.filter(is_deleted=False).count(),
-            'total_teams': Team.objects.count(),
-            'active_escrows': Escrow.objects.exclude(
-                status__in=['completed', 'cancelled', 'forfeited_by_developer', 'forfeited_by_poster']
-            ).count(),
-        },
+        'summary': _summary(),
     })
+
+
+def _summary():
+    total_problems = Problem.objects.filter(is_deleted=False).count()
+    completed_problems = Problem.objects.filter(is_deleted=False, status='completed').count()
+    completion_rate = round((completed_problems / total_problems) * 100) if total_problems else 0
+    active_developers_count = CustomUser.objects.filter(
+        is_deleted=False, role='developer', assigned_problems__status__in=['assigned', 'in_progress']
+    ).distinct().count()
+
+    return {
+        'total_users': CustomUser.objects.filter(is_deleted=False).count(),
+        'total_problems': total_problems,
+        'completed_problems': completed_problems,
+        'completion_rate': completion_rate,
+        'total_teams': Team.objects.count(),
+        'active_escrows': Escrow.objects.exclude(
+            status__in=['completed', 'cancelled', 'forfeited_by_developer', 'forfeited_by_poster']
+        ).count(),
+        'active_developers_count': active_developers_count,
+        'unverified_users_count': CustomUser.objects.filter(is_deleted=False, is_verified=False).count(),
+    }

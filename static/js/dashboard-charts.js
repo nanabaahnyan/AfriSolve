@@ -118,6 +118,10 @@
         setText('analytics-total-problems', s.total_problems);
         setText('analytics-total-teams', s.total_teams);
         setText('analytics-active-escrows', s.active_escrows);
+        setText('analytics-completed-problems', s.completed_problems);
+        setText('analytics-completion-rate', s.completion_rate + '%');
+        setText('analytics-active-developers', s.active_developers_count);
+        setText('analytics-unverified-users', s.unverified_users_count);
     }
 
     function chartOptions(p, scaleExtra) {

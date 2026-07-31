@@ -252,6 +252,13 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+# Session lifetime. Django's own defaults are a 2-week cookie that survives
+# closing the browser — for an app with an admin panel and escrow payments,
+# that's too long-lived. Closing the browser now ends the session, and even
+# a browser left open hard-expires after 8 hours.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_AGE = 8 * 60 * 60
+
 # HTTPS/production hardening (NFR-07). Left off in DEBUG so local HTTP dev keeps working.
 if not DEBUG:
     SECURE_SSL_REDIRECT = True

@@ -20,55 +20,8 @@
 <!-- ADMIN DASHBOARD SECTION                        -->
 <!-- ============================================== -->
 {% if is_admin %}
-<div class="stats-grid">
-    <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('users')">
-        <div style="font-size: 2rem;"><i data-lucide="users" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ total_users }}</div>
-        <div class="stat-label">Total Users</div>
-    </div>
-    <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('problems')">
-        <div style="font-size: 2rem;"><i data-lucide="search" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ active_problems }}</div>
-        <div class="stat-label">Active Problems</div>
-    </div>
-    <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('completed')">
-        <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ completed_problems }}</div>
-        <div class="stat-label">Completed Projects</div>
-    </div>
-    <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('teams')">
-        <div style="font-size: 2rem;"><i data-lucide="rocket" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ teams_created }}</div>
-        <div class="stat-label">Teams Created</div>
-    </div>
-</div>
-
-<!-- Analytics -->
-<div class="stats-grid" style="margin-top: 1rem;">
-    <div class="stat-card">
-        <div style="font-size: 2rem;"><i data-lucide="trending-up" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ completion_rate }}%</div>
-        <div class="stat-label">Completion Rate</div>
-    </div>
-    <div class="stat-card">
-        <div style="font-size: 2rem;"><i data-lucide="code-2" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ active_developers_count }}</div>
-        <div class="stat-label">Active Developers</div>
-    </div>
-    <div class="stat-card">
-        <div style="font-size: 2rem;"><i data-lucide="banknote" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ total_escrow_volume|floatformat:0 }} GHS</div>
-        <div class="stat-label">Total Escrow Volume</div>
-    </div>
-    <div class="stat-card">
-        <div style="font-size: 2rem;"><i data-lucide="mail-warning" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
-        <div class="stat-value">{{ unverified_users_count }}</div>
-        <div class="stat-label">Unverified Users</div>
-    </div>
-</div>
-
 {# item 1: admin CRUD entry points #}
-<div class="card" style="padding: 1.5rem 2rem; margin-top: 1.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+<div class="card" style="padding: 1.5rem 2rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
     <div>
         <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Manage Users &amp; Problems</h3>
         <p style="color: var(--text-muted); font-size: 0.85rem;">Create, edit, or soft-delete accounts and posted problems.</p>
@@ -80,10 +33,10 @@
     </div>
 </div>
 
-{# item 7: real-time analytics #}
+{# item 7: real-time analytics — one consolidated card set (no duplicate
+   stat-grids), shown first, cards link straight to their management pages #}
 <div id="analytics-section" style="margin-top: 1.5rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:1rem;">
-        <h3 style="font-size: 1.2rem;">Analytics</h3>
+    <div style="display:flex; justify-content:flex-end; align-items:center; margin-bottom:1rem;">
         <select id="analytics-range" class="form-control" style="width:auto;">
             <option value="7d">Last 7 days</option>
             <option value="30d" selected>Last 30 days</option>
@@ -93,26 +46,48 @@
     </div>
 
     <div class="stats-grid">
-        <div class="stat-card">
+        <a href="{% url 'user_admin_list' %}" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="users" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-total-users">—</div>
             <div class="stat-label">Total Users</div>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a href="{% url 'problems:problem_admin_list' %}" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-total-problems">—</div>
             <div class="stat-label">Total Problems</div>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a href="/admin/teams/team/" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="users-round" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-total-teams">—</div>
             <div class="stat-label">Total Teams</div>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a href="/admin/problems/escrow/" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="banknote" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-active-escrows">—</div>
             <div class="stat-label">Active Escrows</div>
+        </a>
+    </div>
+    <div class="stats-grid" style="margin-top:1rem;">
+        <a href="{% url 'problems:problem_admin_list' %}?status=completed" class="stat-card" style="text-decoration:none;color:inherit;">
+            <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-completed-problems">—</div>
+            <div class="stat-label">Completed Problems</div>
+        </a>
+        <div class="stat-card">
+            <div style="font-size: 2rem;"><i data-lucide="trending-up" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-completion-rate">—</div>
+            <div class="stat-label">Completion Rate</div>
         </div>
+        <div class="stat-card">
+            <div style="font-size: 2rem;"><i data-lucide="code-2" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-active-developers">—</div>
+            <div class="stat-label">Active Developers</div>
+        </div>
+        <a href="{% url 'user_admin_list' %}?verification=unverified" class="stat-card" style="text-decoration:none;color:inherit;">
+            <div style="font-size: 2rem;"><i data-lucide="mail-warning" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-unverified-users">—</div>
+            <div class="stat-label">Unverified Users</div>
+        </a>
     </div>
 
     <div class="grid grid-cols-2" style="gap:1.5rem; margin-top:1.5rem;">
@@ -188,20 +163,6 @@
         {% else %}
         <div style="text-align: center; padding: 3rem; color: var(--text-muted); font-style: italic;">No active escrow agreements.</div>
         {% endif %}
-    </div>
-</div>
-
-<!-- Admin Explorer Card (Dynamic AJAX loading) -->
-<div class="card" id="admin-explorer-card" style="display: none; padding: 0;">
-    <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 2rem; border-bottom: 2px solid var(--border); background-color: var(--background);">
-        <h3 id="explorer-title" style="font-size: 1.25rem; text-transform: capitalize;">Explorer</h3>
-        <button onclick="document.getElementById('admin-explorer-card').style.display = 'none';" class="btn btn-secondary" style="padding: 0.35rem 0.75rem;">Close</button>
-    </div>
-    <div class="table-responsive">
-        <table class="table" id="explorer-table">
-            <thead id="explorer-thead"></thead>
-            <tbody id="explorer-tbody"></tbody>
-        </table>
     </div>
 </div>
 
@@ -625,95 +586,5 @@
         });
     }
 
-    // Admin Explorer AJAX fetches
-    function fetchAdminDetails(type) {
-        const card = document.getElementById('admin-explorer-card');
-        const title = document.getElementById('explorer-title');
-        const thead = document.getElementById('explorer-thead');
-        const tbody = document.getElementById('explorer-tbody');
-        
-        card.style.display = 'block';
-        title.textContent = `${type} explorer`;
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 3rem;">Loading directory data...</td></tr>';
-        
-        let url = '';
-        if (type === 'users') url = '/api/users/all/';
-        else if (type === 'problems') url = '/api/problems/';
-        else if (type === 'completed') url = '/api/problems/';
-        else if (type === 'teams') url = '/api/teams/';
-        
-        fetch(url)
-            .then(res => res.json())
-            .then(data => {
-                const results = data.results || data;
-                tbody.innerHTML = '';
-                
-                if (type === 'users') {
-                    thead.innerHTML = `
-                        <tr>
-                            <th>Username</th>
-                            <th>Role</th>
-                            <th>Date Joined</th>
-                            <th style="text-align: right;">Action</th>
-                        </tr>
-                    `;
-                    results.forEach(user => {
-                        tbody.innerHTML += `
-                            <tr>
-                                <td>
-                                    <strong>${user.username}</strong>
-                                    <div style="font-size: 0.75rem; color: var(--text-muted);">${user.email}</div>
-                                </td>
-                                <td><span class="badge badge-open">${user.role}</span></td>
-                                <td>${new Date(user.date_joined).toLocaleDateString()}</td>
-                                <td style="text-align: right;"><a href="/users/${user.id}/" style="font-weight: bold; color: var(--primary); text-decoration: none;">Manage</a></td>
-                            </tr>
-                        `;
-                    });
-                } else if (type === 'problems' || type === 'completed') {
-                    thead.innerHTML = `
-                        <tr>
-                            <th>Problem Title</th>
-                            <th>Category</th>
-                            <th>Status</th>
-                            <th style="text-align: right;">Action</th>
-                        </tr>
-                    `;
-                    const filtered = type === 'completed' ? results.filter(p => p.status === 'completed') : results.filter(p => p.status !== 'completed');
-                    filtered.forEach(p => {
-                        tbody.innerHTML += `
-                            <tr>
-                                <td><strong>${p.title}</strong></td>
-                                <td>${p.category || 'General'}</td>
-                                <td><span class="badge ${p.status === 'completed' ? 'badge-completed' : 'badge-assigned'}">${p.status}</span></td>
-                                <td style="text-align: right;"><a href="/problems/${p.id}/" style="font-weight: bold; color: var(--primary); text-decoration: none;">Review</a></td>
-                            </tr>
-                        `;
-                    });
-                } else if (type === 'teams') {
-                    thead.innerHTML = `
-                        <tr>
-                            <th>Team Name</th>
-                            <th>Members</th>
-                            <th>Created</th>
-                            <th style="text-align: right;">Action</th>
-                        </tr>
-                    `;
-                    results.forEach(team => {
-                        tbody.innerHTML += `
-                            <tr>
-                                <td><strong>${team.name}</strong></td>
-                                <td>${team.members_count || 0} members</td>
-                                <td>${new Date(team.created_at).toLocaleDateString()}</td>
-                                <td style="text-align: right;"><a href="/teams/${team.id}/" style="font-weight: bold; color: var(--primary); text-decoration: none;">View</a></td>
-                            </tr>
-                        `;
-                    });
-                }
-            })
-            .catch(err => {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--danger); padding: 3rem;">Error loading directory data.</td></tr>';
-            });
-    }
 </script>
 {% endblock %}
