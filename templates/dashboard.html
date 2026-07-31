@@ -220,11 +220,11 @@
 <!-- ============================================== -->
 {% elif is_developer %}
 <div class="dashboard-tabs" data-tour-anchor>
-    <button class="tab-btn active" onclick="switchDevTab('overview')"><i data-lucide="bar-chart-3" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Analytics</button>
-    <button class="tab-btn" data-tour-anchor onclick="switchDevTab('projects')"><i data-lucide="clipboard-list" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Projects ({{ projects|length }})
+    <button class="tab-btn active" data-tab="overview" onclick="switchDevTab('overview')"><i data-lucide="bar-chart-3" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Analytics</button>
+    <button class="tab-btn" data-tab="projects" data-tour-anchor onclick="switchDevTab('projects')"><i data-lucide="clipboard-list" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Projects ({{ projects|length }})
         {% if show_tour %}<span class="tour-tip" data-tour-step="5" hidden>Switch here to see every project you're assigned to, track completion progress, and submit progress updates as you work.</span>{% endif %}
     </button>
-    <button class="tab-btn" data-tour-anchor onclick="switchDevTab('teams')"><i data-lucide="users" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> My Teams ({{ teams|length }})
+    <button class="tab-btn" data-tab="teams" data-tour-anchor onclick="switchDevTab('teams')"><i data-lucide="users" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> My Teams ({{ teams|length }})
         {% if show_tour %}<span class="tour-tip" data-tour-step="6" hidden>Switch here to manage team invitations, view your collaboration teams, or create a new one.</span>{% endif %}
     </button>
     {% if show_tour %}<span class="tour-tip" data-tour-step="1" hidden>These tabs switch between your Analytics overview, your assigned Projects, and your Teams. Click through them anytime.</span>{% endif %}
@@ -233,27 +233,27 @@
 <!-- Overview/Analytics Tab -->
 <div id="dev-tab-overview" class="dev-tab-content animate-fade">
     <div class="stats-grid">
-        <div class="stat-card" data-tour-anchor>
+        <a href="javascript:void(0);" class="stat-card" data-tour-anchor style="text-decoration:none;color:inherit;" onclick="switchDevTab('projects')">
             <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ total_projects }}</div>
             <div class="stat-label">Total Projects</div>
             {% if show_tour %}<span class="tour-tip" data-tour-step="2" hidden>This overview shows your total, completed, and in-progress projects at a glance, plus your average delivery progress.</span>{% endif %}
-        </div>
-        <div class="stat-card">
+        </a>
+        <a href="javascript:void(0);" class="stat-card" style="text-decoration:none;color:inherit;" onclick="switchDevTab('projects', 'completed')">
             <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ completed_projects }}</div>
             <div class="stat-label">Completed</div>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a href="javascript:void(0);" class="stat-card" style="text-decoration:none;color:inherit;" onclick="switchDevTab('projects', 'in_progress')">
             <div style="font-size: 2rem;"><i data-lucide="zap" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ in_progress_projects }}</div>
             <div class="stat-label">In Progress</div>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a href="javascript:void(0);" class="stat-card" style="text-decoration:none;color:inherit;" onclick="switchDevTab('projects')">
             <div style="font-size: 2rem;"><i data-lucide="bar-chart-3" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ avg_progress }}%</div>
             <div class="stat-label">Avg. Progress</div>
-        </div>
+        </a>
     </div>
 
     <!-- Rating + Advice Grid -->
@@ -293,7 +293,7 @@
 <div id="dev-tab-projects" class="dev-tab-content animate-fade" style="display: none;">
     {% if projects %}
         {% for project in projects %}
-            <div class="card" style="padding: 2rem; display: flex; flex-direction: column; gap: 1rem;">
+            <div class="card" data-project-status="{{ project.status }}" style="padding: 2rem; display: flex; flex-direction: column; gap: 1rem;">
                 <div style="display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 1rem;">
                     <div>
                         <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
@@ -436,21 +436,21 @@
         <div class="stat-label">Problems Posted</div>
         {% if show_tour %}<span class="tour-tip" data-tour-step="1" hidden>Track how many problems you've posted, how many are completed, in development, or still open and awaiting a developer.</span>{% endif %}
     </div>
-    <div class="stat-card">
+    <a href="#completed-projects-section" class="stat-card" style="text-decoration:none;color:inherit;">
         <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ completed_projects|length }}</div>
         <div class="stat-label">Completed</div>
-    </div>
-    <div class="stat-card">
+    </a>
+    <a href="#in-development-section" class="stat-card" style="text-decoration:none;color:inherit;">
         <div style="font-size: 2rem;"><i data-lucide="zap" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ in_development|length }}</div>
         <div class="stat-label">In Development</div>
-    </div>
-    <div class="stat-card">
+    </a>
+    <a href="#awaiting-assignment-section" class="stat-card" style="text-decoration:none;color:inherit;">
         <div style="font-size: 2rem;"><i data-lucide="search" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ open_problems|length }}</div>
         <div class="stat-label">Open / Awaiting</div>
-    </div>
+    </a>
 </div>
 
 <div style="display: flex; justify-content: flex-end; margin-bottom: 2rem;">
@@ -460,7 +460,7 @@
 </div>
 
 <!-- Active/In Progress list -->
-<div class="card" data-tour-anchor style="padding: 0; margin-bottom: 2rem;">
+<div class="card" id="in-development-section" data-tour-anchor style="padding: 0; margin-bottom: 2rem; scroll-margin-top: 1.5rem;">
     <div style="padding: 1.25rem 2rem; border-bottom: 1px solid var(--border); background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <h3 style="font-size: 1.25rem;">Projects in Development ({{ in_development|length }})</h3>
         {% if show_tour %}<span class="tour-tip" data-tour-step="3" hidden>Problems that have been assigned to a developer — track their live progress bar right here.</span>{% endif %}
@@ -493,7 +493,7 @@
 </div>
 
 <!-- Open projects list -->
-<div class="card" data-tour-anchor style="padding: 0; margin-bottom: 2rem;">
+<div class="card" id="awaiting-assignment-section" data-tour-anchor style="padding: 0; margin-bottom: 2rem; scroll-margin-top: 1.5rem;">
     <div style="padding: 1.25rem 2rem; border-bottom: 1px solid var(--border); background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <h3 style="font-size: 1.25rem;">Awaiting Assignment ({{ open_problems|length }})</h3>
         {% if show_tour %}<span class="tour-tip" data-tour-step="4" hidden>Problems still open for applications — review and approve developer proposals from here.</span>{% endif %}
@@ -517,7 +517,7 @@
 
 <!-- Completed Projects -->
 {% if completed_projects %}
-<div class="card" style="padding: 0;">
+<div class="card" id="completed-projects-section" style="padding: 0; scroll-margin-top: 1.5rem;">
     <div style="padding: 1.25rem 2rem; border-bottom: 1px solid var(--border); background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <h3 style="font-size: 1.25rem; color: var(--success);">Completed Projects ({{ completed_projects|length }})</h3>
     </div>
@@ -554,13 +554,29 @@
 
 <!-- JS Functions -->
 <script>
-    // Tab switching for Developer Dashboard
-    function switchDevTab(tabId) {
+    // Tab switching for Developer Dashboard. statusFilter is optional — when
+    // switching to the Projects tab, it hides project cards that don't match
+    // (used by the overview stat cards so "Completed"/"In Progress" jump
+    // straight to a filtered view instead of just the tab).
+    function switchDevTab(tabId, statusFilter) {
         document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.dev-tab-content').forEach(content => content.style.display = 'none');
-        
-        event.currentTarget.classList.add('active');
+
+        const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+        if (btn) btn.classList.add('active');
         document.getElementById(`dev-tab-${tabId}`).style.display = 'block';
+
+        if (tabId === 'projects') {
+            document.querySelectorAll('#dev-tab-projects [data-project-status]').forEach(function (card) {
+                if (!statusFilter) {
+                    card.style.display = '';
+                } else if (statusFilter === 'in_progress') {
+                    card.style.display = (card.dataset.projectStatus === 'assigned' || card.dataset.projectStatus === 'in_progress') ? '' : 'none';
+                } else {
+                    card.style.display = (card.dataset.projectStatus === statusFilter) ? '' : 'none';
+                }
+            });
+        }
     }
 
     // Toggle developer progress updates form

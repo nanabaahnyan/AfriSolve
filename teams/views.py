@@ -26,6 +26,51 @@ def _invite_urls(request, invitation):
     return accept, decline
 
 
+def send_team_invite_email(invitation, accept_url, decline_url):
+    """Branded HTML invite (with Accept/Decline buttons) instead of routing
+    through the generic notify() helper, which only sends plain text — same
+    reasoning as send_verification_email in users/views.py. Still creates the
+    in-app Notification directly here so the dashboard's Pending Invitations
+    list keeps working."""
+    from django.conf import settings
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
+    from notifications.models import Notification
+
+    member = invitation.invitee
+    leader = invitation.invited_by
+    team = invitation.team
+
+    Notification.objects.create(
+        user=member,
+        message=f"{leader.username} invited you to join the team '{team.name}' — check your email or Pending Invitations to respond.",
+    )
+
+    if not (member.email and getattr(member, "email_notifications", True)):
+        return
+
+    plain_message = (
+        f"{leader.username} invited you to join the team '{team.name}' on AfriSolve Hub.\n\n"
+        f"Accept: {accept_url}\nDecline: {decline_url}\n\nThis invitation expires in 7 days."
+    )
+    html_message = render_to_string("emails/team_invite.html", {
+        "invitee_username": member.username,
+        "leader_username": leader.username,
+        "team_name": team.name,
+        "accept_url": accept_url,
+        "decline_url": decline_url,
+    })
+
+    email = EmailMultiAlternatives(
+        subject=f"AfriSolve Hub: team invite from {leader.username}",
+        body=plain_message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[member.email],
+    )
+    email.attach_alternative(html_message, "text/html")
+    email.send(fail_silently=True)
+
+
 def _create_team_with_invites(request, leader, name, description, member_usernames):
     """Shared by the DRF and SSR creation paths. Returns (team, error_message).
 
@@ -70,14 +115,7 @@ def _create_team_with_invites(request, leader, name, description, member_usernam
         invitation.save(update_fields=['token'])
 
         accept_url, decline_url = _invite_urls(request, invitation)
-        notify(
-            user=member,
-            message=(
-                f"🤝 {leader.username} invited you to join the team '{team.name}'. "
-                f"Accept: {accept_url} | Decline: {decline_url}"
-            ),
-            subject=f"AfriSolve Hub: team invite from {leader.username}",
-        )
+        send_team_invite_email(invitation, accept_url, decline_url)
 
     return team, None
 
