@@ -18,6 +18,11 @@ channels-redis = "*"
 weasyprint = "*"
 reportlab = "*"
 requests = "*"
+django-environ = "*"
+celery = "*"
+redis = "*"
+cloudinary = "*"
+django-cloudinary-storage = "*"
 
 [dev-packages]
 

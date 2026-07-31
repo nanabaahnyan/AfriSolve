@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 import mimetypes
 
+import environ
+
 mimetypes.add_type("text/css", ".css", True)
 mimetypes.add_type("application/javascript", ".js", True)
 
@@ -21,26 +23,30 @@ mimetypes.add_type("application/javascript", ".js", True)
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# All secrets/config are read from .env via django-environ (see .env.example
+# for the full list of keys). No secret in this file has a real-value fallback
+# — copy .env.example to .env and fill it in for local development.
+env = environ.Env()
+environ.Env.read_env(BASE_DIR / ".env")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# Falls back to the historical dev-only key so existing local setups keep working;
-# ALWAYS set DJANGO_SECRET_KEY in production (NFR-07).
-SECRET_KEY = os.environ.get(
+# Dev-only fallback so `manage.py` still runs out of the box before .env is
+# created; ALWAYS set DJANGO_SECRET_KEY in .env for anything beyond a throwaway
+# local run (NFR-07).
+SECRET_KEY = env(
     "DJANGO_SECRET_KEY",
-    "django-insecure-jaqq(x++zadcot%#5@tnpl9vxzh3(7r*az(kj@jy23ow2u4wc!",
+    default="django-insecure-jaqq(x++zadcot%#5@tnpl9vxzh3(7r*az(kj@jy23ow2u4wc!",
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
+DEBUG = env.bool("DJANGO_DEBUG", default=True)
 
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "testserver,localhost,127.0.0.1").split(",")
-    if h.strip()
-]
+ALLOWED_HOSTS = env.list(
+    "DJANGO_ALLOWED_HOSTS", default=["testserver", "localhost", "127.0.0.1"]
+)
 
 
 # Application definition
@@ -69,7 +75,7 @@ ASGI_APPLICATION = "AfriSolve.asgi.application"
 
 # Real-time chat (FR-35). Falls back to an in-process layer for local dev;
 # set REDIS_URL in production (Render) to fan messages out across workers.
-_REDIS_URL = os.environ.get("REDIS_URL")
+_REDIS_URL = env("REDIS_URL", default=None)
 if _REDIS_URL:
     CHANNEL_LAYERS = {
         "default": {
@@ -119,11 +125,11 @@ WSGI_APPLICATION = "AfriSolve.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("DB_NAME", "afrisolvehub"),
-        "USER": os.environ.get("DB_USER", "postgres"),
-        "PASSWORD": os.environ.get("DB_PASSWORD", "nanaba123@_#"),
-        "HOST": os.environ.get("DB_HOST", "localhost"),
-        "PORT": os.environ.get("DB_PORT", "5432"),
+        "NAME": env("DB_NAME", default="afrisolvehub"),
+        "USER": env("DB_USER", default="postgres"),
+        "PASSWORD": env("DB_PASSWORD"),
+        "HOST": env("DB_HOST", default="localhost"),
+        "PORT": env("DB_PORT", default="5432"),
     }
 }
 
@@ -185,42 +191,68 @@ CORS_ALLOWED_ORIGINS = [
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# Ghana Card encryption (FR-03/NFR-04). TEMPORARY: still referenced by
+# users/fields.py::EncryptedCharField until item 6 removes the Ghana Card
+# fields entirely — do not delete this before that migration lands.
+GHANA_CARD_ENCRYPTION_KEY = env(
+    "GHANA_CARD_ENCRYPTION_KEY",
+    default="OqCq0AoD3wT8pMEp6_qQNpghUmdGORBKhXamoKM-2ZU=",
+)
+
 # Production file storage (Cloudinary) — SRS 4.3 keeps local filesystem for
 # development and only switches to Cloudinary when it's actually configured.
-CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL")
+CLOUDINARY_URL = env("CLOUDINARY_URL", default=None)
 if CLOUDINARY_URL:
+    os.environ.setdefault("CLOUDINARY_URL", CLOUDINARY_URL)
     INSTALLED_APPS += ["cloudinary_storage", "cloudinary"]
     DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
-
-# Ghana Card encryption (FR-03/NFR-04). MUST be set via env in production —
-# rotating it makes previously-encrypted card numbers unrecoverable, so this
-# dev-only fallback exists purely so `manage.py` works out of the box locally.
-GHANA_CARD_ENCRYPTION_KEY = os.environ.get(
-    "GHANA_CARD_ENCRYPTION_KEY",
-    "OqCq0AoD3wT8pMEp6_qQNpghUmdGORBKhXamoKM-2ZU=",
-)
+    CLOUDINARY_STORAGE = {
+        "CLOUD_NAME": env("CLOUDINARY_CLOUD_NAME", default=""),
+        "API_KEY": env("CLOUDINARY_API_KEY", default=""),
+        "API_SECRET": env("CLOUDINARY_API_SECRET", default=""),
+    }
 
 # Email (FR-40). Defaults to printing emails to the console in development;
 # set these env vars in production to send through a real SMTP provider.
-if DEBUG and not os.environ.get("EMAIL_HOST"):
+if DEBUG and not env("EMAIL_HOST", default=""):
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True") == "True"
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "AfriSolve Hub <no-reply@afrisolve.hub>")
+    EMAIL_HOST = env("EMAIL_HOST", default="")
+    EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+    EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="AfriSolve Hub <no-reply@afrisolve.hub>")
 
-# Paystack (4.2). A `sk_test_mock_*` secret key drives the built-in mock
-# verification/transfer flow used for local development (see problems/paystack.py).
-PAYSTACK_SECRET_KEY = os.environ.get("PAYSTACK_SECRET_KEY", "sk_test_mock_afrisolve_secret_key_9999")
-PAYSTACK_PUBLIC_KEY = os.environ.get("PAYSTACK_PUBLIC_KEY", "pk_test_afrisolve_mock_public_key_8888")
-PAYSTACK_WEBHOOK_SECRET = os.environ.get("PAYSTACK_WEBHOOK_SECRET", PAYSTACK_SECRET_KEY)
+# Paystack (4.2), test-mode keys. A `sk_test_mock_*` secret key drives the
+# built-in mock verification/transfer flow used when no real key is set
+# (see problems/paystack.py).
+PAYSTACK_SECRET_KEY = env("PAYSTACK_TEST_SECRET_KEY", default="sk_test_mock_afrisolve_secret_key_9999")
+PAYSTACK_PUBLIC_KEY = env("PAYSTACK_TEST_PUBLIC_KEY", default="pk_test_afrisolve_mock_public_key_8888")
+PAYSTACK_WEBHOOK_SECRET = env("PAYSTACK_WEBHOOK_SECRET", default=PAYSTACK_SECRET_KEY)
 
-# Escrow management fee deducted from each 20% deposit (FR-28), 2-5% per SRS.
-ESCROW_PLATFORM_FEE_PERCENT = float(os.environ.get("ESCROW_PLATFORM_FEE_PERCENT", "3"))
+# Escrow management fee deducted from each release (FR-28), 2-5% per SRS.
+ESCROW_PLATFORM_FEE_PERCENT = env.float("ESCROW_PLATFORM_FEE_PERCENT", default=3.0)
+
+# AbstractAPI — email deliverability/reputation check at registration (item 8).
+ABSTRACT_EMAIL_API_KEY = env("ABSTRACT_EMAIL_API_KEY", default="")
+ABSTRACT_EMAIL_API_URL = env(
+    "ABSTRACT_EMAIL_API_URL", default="https://emailreputation.abstractapi.com/v1/"
+)
+
+# GitHub — admin account that milestone-confirmed repos get forked into (item 3).
+GITHUB_ADMIN_ACCOUNT = env("GITHUB_ADMIN_ACCOUNT", default="")
+GITHUB_ADMIN_TOKEN = env("GITHUB_ADMIN_TOKEN", default="")
+
+# Celery (item 3's background GitHub sync, item 2's invite-expiry task). Reuses
+# the same Redis instance already configured above for channel layers.
+CELERY_BROKER_URL = _REDIS_URL or "redis://localhost:6379/0"
+CELERY_RESULT_BACKEND = CELERY_BROKER_URL
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
 
 # HTTPS/production hardening (NFR-07). Left off in DEBUG so local HTTP dev keeps working.
 if not DEBUG:
