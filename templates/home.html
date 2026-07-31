@@ -22,9 +22,9 @@
             </h1>
 
             <p class="lp-hero-subtitle">
-                AfriSolve Hub connects Ghanaians with everyday problems to Ghana Card-verified developers
-                who build real software solutions, backed by a 20%+20% escrow deposit, milestone tracking,
-                and live chat that keeps every project accountable from post to payout.
+                AfriSolve Hub connects Ghanaians with everyday problems to verified developers who build real
+                software solutions, backed by escrow-protected payments released per milestone, and live chat
+                that keeps every project accountable from post to payout.
             </p>
 
             <div class="lp-hero-actions">
@@ -38,9 +38,9 @@
             </div>
 
             <div class="lp-hero-trust">
-                <span>🔒 20/20 Escrow Protection</span>
-                <span>🪪 Ghana Card Verified</span>
-                <span>💬 Real-Time Project Chat</span>
+                <span><i data-lucide="lock" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Milestone Escrow Protection</span>
+                <span><i data-lucide="badge-check" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Verified Developers</span>
+                <span><i data-lucide="message-circle" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Real-Time Project Chat</span>
             </div>
         </div>
 
@@ -48,7 +48,7 @@
         <div class="lp-hero-visual" aria-hidden="true">
             <div class="lp-float-card lp-float-1">
                 <div class="lp-float-title">
-                    <span class="lp-float-icon" style="background:hsla(200,95%,55%,0.2);">📋</span>
+                    <span class="lp-float-icon" style="background:hsla(200,95%,55%,0.2);"><i data-lucide="clipboard-list" style="width:1rem;height:1rem;"></i></span>
                     {% if latest_open_problem %}Latest Problem Posted{% else %}Open Problems Board{% endif %}
                 </div>
                 <div class="lp-float-body">
@@ -61,14 +61,14 @@
             </div>
             <div class="lp-float-card lp-float-2">
                 <div class="lp-float-title">
-                    <span class="lp-float-icon" style="background:hsla(38,92%,55%,0.2);">🔒</span>
+                    <span class="lp-float-icon" style="background:hsla(38,92%,55%,0.2);"><i data-lucide="lock" style="width:1rem;height:1rem;"></i></span>
                     Escrow Funded
                 </div>
                 <div class="lp-float-body">₵{{ funded_escrow_volume|floatformat:0 }} in funded deposits across active projects</div>
             </div>
             <div class="lp-float-card lp-float-3">
                 <div class="lp-float-title">
-                    <span class="lp-float-icon" style="background:hsla(142,72%,50%,0.2);">✅</span>
+                    <span class="lp-float-icon" style="background:hsla(142,72%,50%,0.2);"><i data-lucide="circle-check-big" style="width:1rem;height:1rem;"></i></span>
                     Delivery Progress
                 </div>
                 <div class="lp-float-progress">
@@ -113,23 +113,23 @@
     <div class="lp-steps reveal-stagger reveal">
         <div class="lp-step">
             <div class="lp-step-number">1</div>
-            <h3>📋 Post Your Problem</h3>
+            <h3><i data-lucide="clipboard-list" style="width:1.1rem;height:1.1rem;vertical-align:-2px;" aria-hidden="true"></i> Post Your Problem</h3>
             <p>Describe the challenge, pick a category and location, attach files — it goes live on the public Open Problems board.</p>
         </div>
         <div class="lp-step">
             <div class="lp-step-number">2</div>
-            <h3>🤝 Get Matched</h3>
-            <p>Ghana Card-verified developers (solo or as a team) apply with a proposal. An admin reviews and assigns the best fit.</p>
+            <h3><i data-lucide="handshake" style="width:1.1rem;height:1.1rem;vertical-align:-2px;" aria-hidden="true"></i> Get Matched</h3>
+            <p>Verified developers (solo or as a team) apply with a proposal. An admin reviews and assigns the best fit.</p>
         </div>
         <div class="lp-step">
             <div class="lp-step-number">3</div>
-            <h3>🔒 Fund the Escrow</h3>
-            <p>Poster and developer each deposit 20% via Paystack before the project starts, so both sides have a real stake in finishing it.</p>
+            <h3><i data-lucide="lock" style="width:1.1rem;height:1.1rem;vertical-align:-2px;" aria-hidden="true"></i> Fund the Escrow</h3>
+            <p>The poster funds 70% or 100% of the agreed cost via Paystack before work starts — the developer pays nothing upfront.</p>
         </div>
         <div class="lp-step">
             <div class="lp-step-number">4</div>
-            <h3>🚀 Track &amp; Deliver</h3>
-            <p>Progress moves through 0→30→50→80→100% with notes and chat. Sign off at 100% releases the escrow.</p>
+            <h3><i data-lucide="rocket" style="width:1.1rem;height:1.1rem;vertical-align:-2px;" aria-hidden="true"></i> Track &amp; Deliver</h3>
+            <p>Progress is tracked through project milestones. Each confirmed milestone automatically releases its share of the escrow.</p>
         </div>
     </div>
 </section>
@@ -139,11 +139,11 @@
     <div class="lp-marquee-wrap">
         <div class="lp-marquee-track">
             {% for i in "12" %}
-            <span class="lp-pill">🌿 Health &amp; Environment</span>
-            <span class="lp-pill">🛒 Commerce</span>
-            <span class="lp-pill">🎓 Education &amp; Transport</span>
-            <span class="lp-pill">🌾 Agriculture</span>
-            <span class="lp-pill">💡 Anything Else Ghana Needs Solved</span>
+            <span class="lp-pill"><i data-lucide="leaf" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Health &amp; Environment</span>
+            <span class="lp-pill"><i data-lucide="shopping-cart" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Commerce</span>
+            <span class="lp-pill"><i data-lucide="graduation-cap" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Education &amp; Transport</span>
+            <span class="lp-pill"><i data-lucide="wheat" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Agriculture</span>
+            <span class="lp-pill"><i data-lucide="lightbulb" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Anything Else Ghana Needs Solved</span>
             {% endfor %}
         </div>
     </div>
@@ -159,32 +159,32 @@
 
     <div class="lp-features reveal-stagger reveal">
         <div class="lp-feature">
-            <div class="lp-feature-icon">🔒</div>
-            <h3>Mutual Escrow</h3>
-            <p>Both poster and developer place a 20% deposit before work starts. Quit early, and your deposit transfers to the other party.</p>
+            <div class="lp-feature-icon"><i data-lucide="lock" style="width:1.6rem;height:1.6rem;" aria-hidden="true"></i></div>
+            <h3>Milestone Escrow</h3>
+            <p>The poster funds escrow upfront; the developer is paid out automatically as each project milestone is confirmed.</p>
         </div>
         <div class="lp-feature">
-            <div class="lp-feature-icon">🪪</div>
-            <h3>Ghana Card Verified</h3>
-            <p>Every account is reviewed by an admin against a Ghana Card submission before they can post or apply for work.</p>
+            <div class="lp-feature-icon"><i data-lucide="badge-check" style="width:1.6rem;height:1.6rem;" aria-hidden="true"></i></div>
+            <h3>Verified Accounts</h3>
+            <p>Every account confirms ownership of a real email address via a signed verification link before posting or applying for work.</p>
         </div>
         <div class="lp-feature">
-            <div class="lp-feature-icon">💬</div>
+            <div class="lp-feature-icon"><i data-lucide="message-circle" style="width:1.6rem;height:1.6rem;" aria-hidden="true"></i></div>
             <h3>Live Project Chat</h3>
             <p>Real-time messaging per project keeps posters, developers, and admins in sync — with full history for disputes.</p>
         </div>
         <div class="lp-feature">
-            <div class="lp-feature-icon">👥</div>
+            <div class="lp-feature-icon"><i data-lucide="users" style="width:1.6rem;height:1.6rem;" aria-hidden="true"></i></div>
             <h3>Team Collaboration</h3>
             <p>Developers can form teams and apply together, sharing credit and payout on bigger projects.</p>
         </div>
         <div class="lp-feature">
-            <div class="lp-feature-icon">📈</div>
+            <div class="lp-feature-icon"><i data-lucide="trending-up" style="width:1.6rem;height:1.6rem;" aria-hidden="true"></i></div>
             <h3>Milestone Tracking</h3>
-            <p>Progress is logged at 0/30/50/80/100% with notes and files, so posters always know where a project stands.</p>
+            <p>Each project's progress is tracked through weighted milestones with notes and files, so posters always know where things stand.</p>
         </div>
         <div class="lp-feature">
-            <div class="lp-feature-icon">🛡️</div>
+            <div class="lp-feature-icon"><i data-lucide="shield-check" style="width:1.6rem;height:1.6rem;" aria-hidden="true"></i></div>
             <h3>Admin-Mediated Trust</h3>
             <p>Admins approve assignments, manage escrow, and resolve disputes — a human always has final say.</p>
         </div>

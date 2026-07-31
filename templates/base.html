@@ -14,6 +14,9 @@
     <!-- Custom Theme CSS with cache busting -->
     <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.0.4">
 
+    <!-- Icon set (item 5): self-hosted Lucide, used everywhere via <i data-lucide="..."> -->
+    <script src="{% static 'vendor/lucide/lucide.min.js' %}"></script>
+
     <!-- Theme Toggle Initializer with cache busting -->
     <script src="{% static 'js/theme.js' %}?v=1.0.4"></script>
 
@@ -50,36 +53,36 @@
                     </span>
                 </a>
                 <button id="theme-toggle" class="btn btn-secondary" style="width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; flex-shrink: 0;">
-                    <span id="theme-toggle-icon">🌙</span>
+                    <i class="theme-toggle-icon" data-lucide="moon" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i>
                 </button>
             </div>
 
             <nav class="sidebar-nav">
                 <a href="{% url 'dashboard' %}" class="sidebar-link {% if url_name == 'dashboard' %}active{% endif %}">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                    <i data-lucide="layout-dashboard" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                     Dashboard
                 </a>
                 <a href="{% url 'problems:list' %}" class="sidebar-link {% if 'problems' in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+                    <i data-lucide="clipboard-list" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                     Problems
                 </a>
 
                 {% if request.user.role == 'poster' or request.user.is_staff %}
                     <a href="{% url 'problems:post' %}" class="sidebar-link {% if 'problems/post' in request.path %}active{% endif %}">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                        <i data-lucide="circle-plus" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                         Post a Problem
                     </a>
                 {% endif %}
 
                 {% if request.user.role == 'developer' %}
                     <a href="{% url 'teams:create' %}" class="sidebar-link {% if 'teams/create' in request.path %}active{% endif %}">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        <i data-lucide="users" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                         Create Team
                     </a>
                 {% endif %}
 
                 <a href="{% url 'notifications:list' %}" class="sidebar-link {% if url_name == 'list' and 'notifications' in request.path %}active{% endif %}">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <i data-lucide="bell" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                     Notifications
                     <span id="notification-badge" class="badge-completed" style="margin-left: auto; padding: 0.15rem 0.45rem; font-size: 0.65rem; border-radius: 999px; display: none;">0</span>
                 </a>
@@ -87,7 +90,7 @@
                 {% if request.user.role == 'admin' or request.user.is_staff %}
                     <div class="sidebar-section-label">Admin</div>
                     <a href="{% url 'verification_queue' %}" class="sidebar-link {% if url_name == 'verification_queue' %}active{% endif %}">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                        <i data-lucide="shield-check" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                         Verify Users
                     </a>
                 {% endif %}
@@ -106,7 +109,7 @@
                         <span class="sidebar-profile-name">{{ request.user.username }}</span>
                         <span class="sidebar-profile-role">{{ request.user.get_role_display }}</span>
                     </span>
-                    <span class="profile-caret">▾</span>
+                    <i class="profile-caret" data-lucide="chevron-down" style="width:14px;height:14px;" aria-hidden="true"></i>
                 </button>
                 <div class="profile-dropdown profile-dropdown-up">
                     <a href="{% url 'profile' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>Profile</a>
@@ -146,8 +149,8 @@
                         <li><a href="{% url 'dashboard' %}" class="nav-link {% if url_name == 'dashboard' %}active{% endif %}">Dashboard</a></li>
 
                         <li>
-                            <a href="{% url 'notifications:list' %}" class="nav-link" style="position: relative; display: flex; align-items: center;">
-                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                            <a href="{% url 'notifications:list' %}" class="nav-link" style="position: relative; display: flex; align-items: center;" aria-label="Notifications">
+                                <i data-lucide="bell" style="width:19px;height:19px;" aria-hidden="true"></i>
                                 <span id="notification-badge" class="badge-completed" style="position: absolute; top: -5px; right: -5px; padding: 0.15rem 0.35rem; font-size: 0.65rem; border-radius: 50%; display: none;">0</span>
                             </a>
                         </li>
@@ -162,13 +165,13 @@
                                     {% endif %}
                                 </span>
                                 <span>{{ request.user.username }}</span>
-                                <span class="profile-caret">▾</span>
+                                <i class="profile-caret" data-lucide="chevron-down" style="width:14px;height:14px;" aria-hidden="true"></i>
                             </button>
                             <div class="profile-dropdown">
-                                <a href="{% url 'profile' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>Profile</a>
-                                <a href="{% url 'settings' %}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</a>
+                                <a href="{% url 'profile' %}"><i data-lucide="user" style="width:15px;height:15px;flex-shrink:0;" aria-hidden="true"></i>Profile</a>
+                                <a href="{% url 'settings' %}"><i data-lucide="settings" style="width:15px;height:15px;flex-shrink:0;" aria-hidden="true"></i>Settings</a>
                                 <div class="profile-dropdown-divider"></div>
-                                <a href="{% url 'logout' %}" class="danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Logout</a>
+                                <a href="{% url 'logout' %}" class="danger"><i data-lucide="log-out" style="width:15px;height:15px;flex-shrink:0;" aria-hidden="true"></i>Logout</a>
                             </div>
                         </li>
                     {% else %}
@@ -178,7 +181,7 @@
 
                     <li>
                         <button id="theme-toggle" class="btn btn-secondary" style="width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; flex-shrink: 0;">
-                            <span id="theme-toggle-icon">🌙</span>
+                            <i class="theme-toggle-icon" data-lucide="moon" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i>
                         </button>
                     </li>
                 </ul>
@@ -244,6 +247,13 @@
         setInterval(checkNotifications, 15000);
     </script>
     {% endif %}
+
+    <!-- Render every <i data-lucide="..."> icon on the page (item 5). Call
+         window.lucide.createIcons() again after injecting any HTML that adds
+         new data-lucide elements (e.g. AJAX-rendered content). -->
+    <script>
+        if (window.lucide) { window.lucide.createIcons(); }
+    </script>
 
     <!-- Toast notifications: auto-dismissing pop-ups for success/failure messages -->
     <script>

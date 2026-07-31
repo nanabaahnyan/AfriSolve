@@ -17,10 +17,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function updateToggleIcon(theme) {
-        const icon = document.getElementById('theme-toggle-icon');
-        if (icon) {
-            icon.textContent = theme === 'dark' ? '☀️' : '🌙';
-        }
+        // Dark theme shows a sun (click to go light); light theme shows a
+        // moon (click to go dark) — Lucide icon, not emoji (item 5).
+        document.querySelectorAll('.theme-toggle-icon').forEach((icon) => {
+            icon.setAttribute('data-lucide', theme === 'dark' ? 'sun' : 'moon');
+        });
+        if (window.lucide) window.lucide.createIcons();
     }
 
     // Initialize toggle icon

@@ -104,8 +104,8 @@
         </div>
         {% if escrow %}
         <button onclick="toggleEscrow()" id="escrow-toggle-btn"
-          style="background:var(--bg-secondary);border:1px solid var(--border);color:var(--text-secondary);font-size:0.75rem;font-weight:700;padding:0.4rem 0.8rem;border-radius:8px;cursor:pointer;">
-          💰 Escrow Panel ▲
+          style="background:var(--bg-secondary);border:1px solid var(--border);color:var(--text-secondary);font-size:0.75rem;font-weight:700;padding:0.4rem 0.8rem;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:0.35rem;">
+          <i data-lucide="banknote" style="width:14px;height:14px;" aria-hidden="true"></i> Escrow Panel <i id="escrow-toggle-chevron" data-lucide="chevron-up" style="width:14px;height:14px;" aria-hidden="true"></i>
         </button>
         {% endif %}
       </div>
@@ -113,7 +113,7 @@
 
     <!-- Chat header strip -->
     <div style="background:var(--card-bg);border-bottom:1px solid var(--border);padding:0.85rem 2rem;display:flex;align-items:center;gap:1rem;flex-shrink:0;">
-      <div style="background:var(--accent);color:#fff;padding:0.6rem;border-radius:8px;font-size:1.1rem;">💬</div>
+      <div style="background:var(--accent);color:#fff;padding:0.6rem;border-radius:8px;display:flex;"><i data-lucide="message-square" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i></div>
       <div>
         <div style="font-weight:800;color:var(--text-primary);font-size:0.95rem;">{{ problem.title }}</div>
         <div style="font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;">Project Conversation</div>
@@ -125,7 +125,7 @@
       {% if not escrow %}
       <div class="escrow-panel">
         <div style="display:flex;align-items:center;gap:0.75rem;">
-          <span style="font-size:1.5rem;">🤝</span>
+          <i data-lucide="handshake" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
           <div>
             <div style="font-weight:800;font-size:0.875rem;color:var(--text-primary);">Escrow Agreement Pending</div>
             <div style="font-size:0.775rem;color:var(--text-muted);">
@@ -142,14 +142,14 @@
           Propose Escrow Agreement
         </button>
         {% else %}
-        <span style="background:var(--accent-light);color:var(--accent);padding:0.4rem 1rem;border-radius:8px;font-size:0.78rem;font-weight:700;">⌛ Awaiting Admin Setup</span>
+        <span style="background:var(--accent-light);color:var(--accent);padding:0.4rem 1rem;border-radius:8px;font-size:0.78rem;font-weight:700;display:inline-flex;align-items:center;gap:0.3rem;"><i data-lucide="hourglass" style="width:13px;height:13px;" aria-hidden="true"></i> Awaiting Admin Setup</span>
         {% endif %}
       </div>
       {% else %}
       <div class="escrow-panel" id="escrow-details">
         <div>
           <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem;">
-            <span style="font-size:1.1rem;">💰</span>
+            <i data-lucide="banknote" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i>
             <strong style="color:var(--text-primary);font-size:0.875rem;">Escrow: <span style="color:var(--accent);">{{ escrow.agreed_cost|floatformat:0 }} GHS</span></strong>
             <span class="escrow-badge" style="
               {% if escrow.status == 'proposed' %}background:var(--warning-bg);color:var(--warning);border:1px solid var(--warning);
@@ -184,7 +184,7 @@
           {% endif %}
 
           {% if escrow.status == 'agreed' or escrow.status == 'awaiting_topup' %}
-            <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.78rem;color:var(--accent);font-weight:700;text-decoration:underline;">📄 Download Agreement PDF</a>
+            <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.78rem;color:var(--accent);font-weight:700;text-decoration:underline;display:inline-flex;align-items:center;gap:0.3rem;"><i data-lucide="file-text" style="width:14px;height:14px;" aria-hidden="true"></i> Download Agreement PDF</a>
 
             {% if is_poster %}
               {% if not escrow.poster_agreed %}
@@ -209,7 +209,7 @@
               </label>
               {% else %}
               <span style="background:var(--info-bg);color:var(--info);border:1px solid var(--info);padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">
-                ⏳ Awaiting poster's payment — you pay nothing upfront
+                <i data-lucide="hourglass" style="width:13px;height:13px;vertical-align:-2px;" aria-hidden="true"></i> Awaiting poster's payment — you pay nothing upfront
               </span>
               {% endif %}
             {% endif %}
@@ -218,20 +218,20 @@
           {% if escrow.status == 'agreed' or escrow.status == 'funded' or escrow.status == 'awaiting_topup' %}{% if not escrow.forfeited_party %}
             {% if is_poster or is_dev_side_authorized %}
             <button onclick="handleQuitEscrow('{{ escrow.id }}')" class="btn" style="background:none;border:1px solid var(--danger);color:var(--danger);font-size:0.75rem;padding:0.4rem 1rem;">
-              🚩 Report Quit / Cancel
+              <i data-lucide="flag" style="width:13px;height:13px;vertical-align:-2px;" aria-hidden="true"></i> Report Quit / Cancel
             </button>
             {% endif %}
           {% endif %}{% endif %}
 
           {% if escrow.forfeited_party %}
             {% if escrow.status == 'forfeited_by_poster' or escrow.status == 'forfeited_by_developer' %}
-            <span style="color:var(--success);font-weight:700;font-size:0.8rem;">✓ Forfeiture processed — remaining balance transferred.</span>
+            <span style="color:var(--success);font-weight:700;font-size:0.8rem;"><i data-lucide="check" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Forfeiture processed — remaining balance transferred.</span>
             {% elif is_admin %}
             <button onclick="handleForfeitEscrow('{{ escrow.id }}')" class="btn" style="background:var(--danger);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
-              💸 Process Forfeiture/Refund ({{ escrow.forfeited_party }} quit)
+              <i data-lucide="hand-coins" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Process Forfeiture/Refund ({{ escrow.forfeited_party }} quit)
             </button>
             {% else %}
-            <span style="color:var(--danger);font-weight:700;font-size:0.8rem;">⚠️ Forfeiture reported ({{ escrow.forfeited_party }}) — awaiting admin review.</span>
+            <span style="color:var(--danger);font-weight:700;font-size:0.8rem;"><i data-lucide="triangle-alert" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Forfeiture reported ({{ escrow.forfeited_party }}) — awaiting admin review.</span>
             {% endif %}
           {% endif %}
 
@@ -245,11 +245,11 @@
           {% endif %}
 
           {% if escrow.status == 'completed' %}
-          <span style="color:var(--success);font-weight:800;font-size:0.875rem;">🏆 Contract Settled — {{ escrow.amount_released|floatformat:0 }} GHS released</span>
+          <span style="color:var(--success);font-weight:800;font-size:0.875rem;display:inline-flex;align-items:center;gap:0.35rem;"><i data-lucide="trophy" style="width:16px;height:16px;" aria-hidden="true"></i> Contract Settled — {{ escrow.amount_released|floatformat:0 }} GHS released</span>
           {% endif %}
 
           {% if escrow.status == 'disputed' %}
-          <span style="color:var(--danger);font-weight:800;font-size:0.875rem;">⚠️ Frozen in Dispute</span>
+          <span style="color:var(--danger);font-weight:800;font-size:0.875rem;display:inline-flex;align-items:center;gap:0.35rem;"><i data-lucide="triangle-alert" style="width:16px;height:16px;" aria-hidden="true"></i> Frozen in Dispute</span>
           {% endif %}
         </div>
       </div>
@@ -263,7 +263,7 @@
           {% if msg.content|slice:":7" == "SYSTEM:" %}
           <div class="msg-system">
             <div class="bubble-inner">
-              <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;">📢 System Notification</div>
+              <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;display:flex;align-items:center;gap:0.3rem;"><i data-lucide="megaphone" style="width:12px;height:12px;" aria-hidden="true"></i> System Notification</div>
               {{ msg.content|slice:"7:" }}
               <div style="font-size:0.7rem;opacity:0.6;margin-top:0.35rem;">{{ msg.created_at|time:"H:i" }}</div>
             </div>
@@ -272,19 +272,19 @@
           <div class="msg-mine" style="align-self:flex-end;">
             <div class="meta-row" style="text-align:right;">You · {{ msg.created_at|time:"H:i" }}</div>
             {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
-            {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:#fff;text-decoration:underline;font-size:0.85rem;">📎 {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
+            {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:#fff;text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;" aria-hidden="true"></i> {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
           </div>
           {% else %}
           <div class="msg-theirs" style="align-self:flex-start;">
             <div class="meta-row">{{ msg.sender.username }} · {{ msg.created_at|time:"H:i" }}</div>
             {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
-            {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:var(--accent);text-decoration:underline;font-size:0.85rem;">📎 {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
+            {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:var(--accent);text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;" aria-hidden="true"></i> {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
           </div>
           {% endif %}
         {% endfor %}
       {% else %}
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0.4;">
-        <div style="font-size:3.5rem;margin-bottom:1rem;">👋</div>
+        <div style="margin-bottom:1rem;"><i data-lucide="hand" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
         <p style="font-weight:800;font-size:1.1rem;color:var(--text-primary);">Start the conversation!</p>
         <p style="font-size:0.875rem;color:var(--text-secondary);">Discuss project requirements and share updates here.</p>
       </div>
@@ -298,15 +298,16 @@
         <div style="font-size:0.7rem;font-weight:800;text-transform:uppercase;letter-spacing:0.07em;color:var(--accent);">Replying to <span id="reply-to-name"></span></div>
         <div id="reply-to-text" style="color:var(--text-secondary);font-size:0.875rem;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
       </div>
-      <button onclick="cancelReply()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.25rem;">✕</button>
+      <button onclick="cancelReply()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;" aria-label="Cancel reply"><i data-lucide="x" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i></button>
     </div>
 
     <!-- Input bar -->
     <div class="chat-input-bar">
       <form id="chat-form" onsubmit="sendMessage(event)" style="display:flex;gap:0.75rem;align-items:center;">
         {% csrf_token %}
-        <label style="cursor:pointer;color:var(--text-muted);font-size:1.3rem;" title="Attach a file">
-          📎<input type="file" id="msg-attachment" style="display:none;" onchange="document.getElementById('attachment-name').textContent = this.files[0] ? this.files[0].name : '';">
+        <label style="cursor:pointer;color:var(--text-muted);" title="Attach a file" aria-label="Attach a file">
+          <i data-lucide="paperclip" style="width:1.3rem;height:1.3rem;" aria-hidden="true"></i>
+          <input type="file" id="msg-attachment" style="display:none;" onchange="document.getElementById('attachment-name').textContent = this.files[0] ? this.files[0].name : '';">
         </label>
         <input type="text" id="msg-input" placeholder="Type your message here..."
           style="flex:1;background:var(--bg-secondary);border:2px solid var(--border);border-radius:10px;padding:0.9rem 1.25rem;color:var(--text-primary);font-size:0.9rem;outline:none;transition:border-color 0.2s;"
@@ -327,7 +328,7 @@
 <!-- Propose Escrow Modal -->
 <div id="propose-modal" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:1rem;">
   <div class="card" style="max-width:480px;width:100%;padding:2rem;position:relative;">
-    <button onclick="closeProposeModal()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;font-size:1.5rem;color:var(--text-muted);cursor:pointer;">✕</button>
+    <button onclick="closeProposeModal()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;color:var(--text-muted);cursor:pointer;" aria-label="Close"><i data-lucide="x" style="width:1.3rem;height:1.3rem;" aria-hidden="true"></i></button>
     <h3 style="font-size:1.35rem;font-weight:800;color:var(--text-primary);margin-bottom:0.25rem;">Propose Escrow Agreement</h3>
     <p style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;font-weight:700;margin-bottom:1.5rem;">Step 1: Set Agreed Project Value</p>
     <div class="form-group">
@@ -407,7 +408,7 @@ function appendMessageBubble(msg) {
   if (msg.content && msg.content.startsWith('SYSTEM:')) {
     wrapper.className = 'msg-system';
     wrapper.innerHTML = `<div class="bubble-inner">
-      <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;">📢 System Notification</div>
+      <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;display:flex;align-items:center;gap:0.3rem;"><i data-lucide="megaphone" style="width:12px;height:12px;"></i> System Notification</div>
       ${escapeHtml(msg.content.slice(7))}
       <div style="font-size:0.7rem;opacity:0.6;margin-top:0.35rem;">${time}</div>
     </div>`;
@@ -416,11 +417,12 @@ function appendMessageBubble(msg) {
     wrapper.style.alignSelf = isMine ? 'flex-end' : 'flex-start';
     let inner = `<div class="meta-row" ${isMine ? 'style="text-align:right;"' : ''}>${isMine ? 'You' : escapeHtml(msg.sender_username)} · ${time}</div>`;
     if (msg.content) inner += `<p style="white-space:pre-wrap;margin:0;">${escapeHtml(msg.content)}</p>`;
-    if (msg.attachment_url) inner += `<a href="${msg.attachment_url}" target="_blank" style="color:${isMine ? '#fff' : 'var(--accent)'};text-decoration:underline;font-size:0.85rem;">📎 Attachment</a>`;
+    if (msg.attachment_url) inner += `<a href="${msg.attachment_url}" target="_blank" style="color:${isMine ? '#fff' : 'var(--accent)'};text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;"></i> Attachment</a>`;
     wrapper.innerHTML = inner;
   }
 
   container.insertBefore(wrapper, end);
+  if (window.lucide) window.lucide.createIcons();
   end.scrollIntoView({ behavior: 'smooth' });
 }
 
@@ -479,11 +481,14 @@ async function sendMessage(e) {
 
 function toggleEscrow() {
   const panel = document.getElementById('escrow-details');
-  const btn = document.getElementById('escrow-toggle-btn');
+  const chevron = document.getElementById('escrow-toggle-chevron');
   if (!panel) return;
   const hidden = panel.style.display === 'none';
   panel.style.display = hidden ? '' : 'none';
-  btn.textContent = `💰 Escrow Panel ${hidden ? '▲' : '▼'}`;
+  if (chevron) {
+    chevron.setAttribute('data-lucide', hidden ? 'chevron-up' : 'chevron-down');
+    if (window.lucide) window.lucide.createIcons();
+  }
 }
 
 function cancelReply() {

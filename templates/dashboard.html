@@ -21,22 +21,22 @@
 {% if is_admin %}
 <div class="stats-grid">
     <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('users')">
-        <div style="font-size: 2rem;">👥</div>
+        <div style="font-size: 2rem;"><i data-lucide="users" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ total_users }}</div>
         <div class="stat-label">Total Users</div>
     </div>
     <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('problems')">
-        <div style="font-size: 2rem;">🔍</div>
+        <div style="font-size: 2rem;"><i data-lucide="search" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ active_problems }}</div>
         <div class="stat-label">Active Problems</div>
     </div>
     <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('completed')">
-        <div style="font-size: 2rem;">✅</div>
+        <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ completed_problems }}</div>
         <div class="stat-label">Completed Projects</div>
     </div>
     <div class="stat-card" style="cursor: pointer;" onclick="fetchAdminDetails('teams')">
-        <div style="font-size: 2rem;">🚀</div>
+        <div style="font-size: 2rem;"><i data-lucide="rocket" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ teams_created }}</div>
         <div class="stat-label">Teams Created</div>
     </div>
@@ -45,22 +45,22 @@
 <!-- Analytics -->
 <div class="stats-grid" style="margin-top: 1rem;">
     <div class="stat-card">
-        <div style="font-size: 2rem;">📈</div>
+        <div style="font-size: 2rem;"><i data-lucide="trending-up" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ completion_rate }}%</div>
         <div class="stat-label">Completion Rate</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;">👨‍💻</div>
+        <div style="font-size: 2rem;"><i data-lucide="code-2" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ active_developers_count }}</div>
         <div class="stat-label">Active Developers</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;">💰</div>
+        <div style="font-size: 2rem;"><i data-lucide="banknote" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ total_escrow_volume|floatformat:0 }} GHS</div>
         <div class="stat-label">Total Escrow Volume</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;">🪪</div>
+        <div style="font-size: 2rem;"><i data-lucide="id-card" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ pending_verifications|length }}</div>
         <div class="stat-label">Ghana Cards Pending</div>
     </div>
@@ -182,8 +182,8 @@
                             Project: <strong>{{ app.problem.title }}</strong>
                         </p>
                         <div style="display: flex; gap: 2rem; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
-                            <span>⏳ Duration: <strong>{{ app.estimated_duration }}</strong></span>
-                            <span>📅 Submitted: <strong>{{ app.created_at|date:"M d, Y" }}</strong></span>
+                            <span><i data-lucide="clock" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Duration: <strong>{{ app.estimated_duration }}</strong></span>
+                            <span><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Submitted: <strong>{{ app.created_at|date:"M d, Y" }}</strong></span>
                         </div>
                         {% if app.message %}
                             <div style="background-color: var(--background); padding: 1rem; border-radius: var(--radius-md); font-style: italic; font-size: 0.9rem;">
@@ -211,31 +211,31 @@
 <!-- ============================================== -->
 {% elif is_developer %}
 <div class="dashboard-tabs">
-    <button class="tab-btn active" onclick="switchDevTab('overview')">📊 Analytics</button>
-    <button class="tab-btn" onclick="switchDevTab('projects')">📋 Projects ({{ projects|length }})</button>
-    <button class="tab-btn" onclick="switchDevTab('teams')">👥 My Teams ({{ teams|length }})</button>
+    <button class="tab-btn active" onclick="switchDevTab('overview')"><i data-lucide="bar-chart-3" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Analytics</button>
+    <button class="tab-btn" onclick="switchDevTab('projects')"><i data-lucide="clipboard-list" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Projects ({{ projects|length }})</button>
+    <button class="tab-btn" onclick="switchDevTab('teams')"><i data-lucide="users" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> My Teams ({{ teams|length }})</button>
 </div>
 
 <!-- Overview/Analytics Tab -->
 <div id="dev-tab-overview" class="dev-tab-content animate-fade">
     <div class="stats-grid">
         <div class="stat-card">
-            <div style="font-size: 2rem;">📋</div>
+            <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ total_projects }}</div>
             <div class="stat-label">Total Projects</div>
         </div>
         <div class="stat-card">
-            <div style="font-size: 2rem;">✅</div>
+            <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ completed_projects }}</div>
             <div class="stat-label">Completed</div>
         </div>
         <div class="stat-card">
-            <div style="font-size: 2rem;">⚡</div>
+            <div style="font-size: 2rem;"><i data-lucide="zap" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ in_progress_projects }}</div>
             <div class="stat-label">In Progress</div>
         </div>
         <div class="stat-card">
-            <div style="font-size: 2rem;">📊</div>
+            <div style="font-size: 2rem;"><i data-lucide="bar-chart-3" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ avg_progress }}%</div>
             <div class="stat-label">Avg. Progress</div>
         </div>
@@ -246,9 +246,13 @@
         <!-- Score Card -->
         <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
             <h3 style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 1rem;">Developer Rating</h3>
-            <div style="display: flex; gap: 0.25rem; font-size: 2.2rem; color: var(--warning); margin-bottom: 0.7rem;">
+            <div style="display: flex; gap: 0.25rem; margin-bottom: 0.7rem;" aria-label="{{ stars }} out of 5 stars">
                 {% for i in stars_range %}
-                    <span>{% if i <= stars %}★{% else %}☆{% endif %}</span>
+                    {% if i <= stars %}
+                    <i data-lucide="star" style="width:2rem;height:2rem;color:var(--warning);fill:var(--warning);" aria-hidden="true"></i>
+                    {% else %}
+                    <i data-lucide="star" style="width:2rem;height:2rem;color:var(--border);" aria-hidden="true"></i>
+                    {% endif %}
                 {% endfor %}
             </div>
             <div style="font-size: 2.5rem; font-weight: 950; color: var(--text);">{{ stars }} <span style="font-size: 1.2rem; color: var(--text-muted);">/ 5</span></div>
@@ -259,7 +263,7 @@
 
         <!-- Performance summary -->
         <div class="card" style="background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; border: none; display: flex; gap: 1.5rem; padding: 2.5rem;">
-            <div style="font-size: 3.5rem; line-height: 1;">{{ performance_note.icon }}</div>
+            <div style="line-height: 1;"><i data-lucide="{{ performance_note.icon }}" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
             <div>
                 <h3 style="font-size: 1.5rem; margin-bottom: 0.5rem; font-weight: 800;">{{ performance_note.title }}</h3>
                 <p style="opacity: 0.9; font-size: 1rem; line-height: 1.5;">{{ performance_note.text }}</p>
@@ -334,7 +338,7 @@
         {% endfor %}
     {% else %}
         <div class="card" style="text-align: center; padding: 4rem; color: var(--text-muted);">
-            <div style="font-size: 3rem; margin-bottom: 1rem;">📭</div>
+            <div style="margin-bottom: 1rem;"><i data-lucide="inbox" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
             <h3>No Projects Assigned Yet</h3>
             <p style="margin-bottom: 1.5rem; font-size: 0.95rem;">You haven't been assigned to any projects yet.</p>
             <a href="{% url 'problems:list' %}" class="btn btn-primary">Browse Open Problems</a>
@@ -347,7 +351,7 @@
     <!-- Pending Invitations -->
     {% if invitations %}
         <div style="background-color: var(--warning-bg); border: 1px solid var(--border); padding: 1.5rem; border-radius: var(--radius-lg); margin-bottom: 2rem;">
-            <h3 style="font-size: 1.1rem; color: var(--warning); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em;">📬 Pending Invitations ({{ invitations|length }})</h3>
+            <h3 style="font-size: 1.1rem; color: var(--warning); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em;"><i data-lucide="mail" style="width:1.1rem;height:1.1rem;vertical-align:-2px;" aria-hidden="true"></i> Pending Invitations ({{ invitations|length }})</h3>
             <div style="display: flex; flex-direction: column; gap: 0.75rem;">
                 {% for inv in invitations %}
                     <div style="background-color: var(--card-bg); padding: 1rem 1.5rem; border-radius: var(--radius-md); border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
@@ -377,7 +381,7 @@
                     <div>
                         <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; align-items: start;">
                             <h4 style="font-size: 1.25rem;">{{ team.name }}</h4>
-                            <span class="badge {% if team.status == 'active' %}badge-completed{% elif team.status == 'draft' %}badge-open{% else %}badge-assigned{% endif %}">
+                            <span class="badge {% if team.status == 'active' %}badge-completed{% elif team.status == 'forming' %}badge-open{% else %}badge-assigned{% endif %}">
                                 {{ team.get_status_display }}
                             </span>
                         </div>
@@ -387,7 +391,7 @@
                     </div>
                     <div style="border-top: 1px solid var(--border); padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.85rem; color: var(--text-muted);">
-                            👑 Lead: <strong>@{{ team.leader.username }}</strong>
+                            <i data-lucide="crown" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Lead: <strong>@{{ team.leader.username }}</strong>
                         </span>
                         <a href="{% url 'teams:detail' team.id %}" style="font-weight: 700; color: var(--primary); text-decoration: none; font-size: 0.9rem;">View Team &rarr;</a>
                     </div>
@@ -396,7 +400,7 @@
         </div>
     {% else %}
         <div class="card" style="text-align: center; padding: 4rem; color: var(--text-muted);">
-            <div style="font-size: 3rem; margin-bottom: 1rem;">👥</div>
+            <div style="margin-bottom: 1rem;"><i data-lucide="users" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
             <h3>No Active Teams</h3>
             <p style="margin-bottom: 1.5rem; font-size: 0.95rem;">Collaborate with other developers by creating a team.</p>
             <a href="{% url 'teams:create' %}" class="btn btn-primary">Create Your First Team</a>
@@ -410,22 +414,22 @@
 {% else %}
 <div class="stats-grid">
     <div class="stat-card">
-        <div style="font-size: 2rem;">📋</div>
+        <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ total_posted }}</div>
         <div class="stat-label">Problems Posted</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;">✅</div>
+        <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ completed_projects|length }}</div>
         <div class="stat-label">Completed</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;">⚡</div>
+        <div style="font-size: 2rem;"><i data-lucide="zap" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ in_development|length }}</div>
         <div class="stat-label">In Development</div>
     </div>
     <div class="stat-card">
-        <div style="font-size: 2rem;">🔍</div>
+        <div style="font-size: 2rem;"><i data-lucide="search" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ open_problems|length }}</div>
         <div class="stat-label">Open / Awaiting</div>
     </div>

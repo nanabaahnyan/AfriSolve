@@ -27,7 +27,7 @@
         {{ problem.category }}
       </span>
       <span>•</span>
-      <span>📍 {{ problem.location|default:"Remote" }}</span>
+      <span><i data-lucide="map-pin" style="width:13px;height:13px;vertical-align:-2px;" aria-hidden="true"></i> {{ problem.location|default:"Remote" }}</span>
       <span>•</span>
       <span>Posted by <strong style="color:var(--text-primary);">{{ problem.poster.username }}</strong></span>
     </div>
@@ -42,7 +42,7 @@
     {% if problem.business_impact %}
     <div style="background:linear-gradient(135deg,var(--accent-light),transparent);border:1px solid var(--border);border-radius:10px;padding:1.5rem;margin-bottom:2rem;">
       <h4 style="font-weight:800;color:var(--accent);margin-bottom:0.5rem;display:flex;align-items:center;gap:0.5rem;">
-        🚀 Potential Business Impact
+        <i data-lucide="rocket" style="width:15px;height:15px;" aria-hidden="true"></i> Potential Business Impact
       </h4>
       <p style="color:var(--text-secondary);font-style:italic;line-height:1.7;">"{{ problem.business_impact }}"</p>
     </div>
@@ -50,7 +50,7 @@
 
     {% if problem.attachments.all %}
     <div style="margin-bottom:2rem;">
-      <h4 style="font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;">📎 Attachments</h4>
+      <h4 style="font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;"><i data-lucide="paperclip" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Attachments</h4>
       <div style="display:flex;flex-direction:column;gap:0.4rem;">
         {% for att in problem.attachments.all %}
         <a href="{{ att.file.url }}" target="_blank" style="color:var(--accent);font-size:0.9rem;">{{ att.file.name|cut:"problem_attachments/" }}</a>
@@ -73,7 +73,7 @@
           <p style="color:var(--text-secondary);font-size:0.9rem;line-height:1.5;white-space:pre-wrap;margin-bottom:{% if update.attachment %}0.5rem{% else %}0{% endif %};">{{ update.note }}</p>
           {% endif %}
           {% if update.attachment %}
-          <a href="{{ update.attachment.url }}" target="_blank" style="color:var(--accent);font-size:0.85rem;">📎 {{ update.attachment.name|cut:"progress_attachments/" }}</a>
+          <a href="{{ update.attachment.url }}" target="_blank" style="color:var(--accent);font-size:0.85rem;"><i data-lucide="paperclip" style="width:12px;height:12px;vertical-align:-1px;" aria-hidden="true"></i> {{ update.attachment.name|cut:"progress_attachments/" }}</a>
           {% endif %}
         </div>
         {% endfor %}
@@ -95,7 +95,7 @@
             </p>
           {% elif user_has_applied %}
             <p style="color:var(--text-muted);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;font-weight:600;">
-              ✅ Your application has been submitted. We'll notify you when there's an update.
+              <i data-lucide="circle-check-big" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Your application has been submitted. We'll notify you when there's an update.
             </p>
           {% else %}
             <!-- Apply Toggle -->

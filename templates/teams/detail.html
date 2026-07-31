@@ -5,7 +5,7 @@
 
   {% if access_denied %}
   <div style="text-align:center;padding:4rem 2rem;">
-    <div style="font-size:3.5rem;opacity:0.5;margin-bottom:1rem;">🔒</div>
+    <div style="opacity:0.5;margin-bottom:1rem;"><i data-lucide="lock" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
     <h2 style="font-size:1.5rem;font-weight:800;color:var(--text-primary);margin-bottom:0.75rem;">Access Denied</h2>
     <p style="color:var(--text-muted);margin-bottom:1.5rem;">You are not a member of this team.</p>
     <a href="{% url 'dashboard' %}" class="btn btn-primary">Back to Dashboard</a>

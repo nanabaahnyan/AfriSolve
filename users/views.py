@@ -327,25 +327,25 @@ def dashboard_view(request):
             performance_note = {
                 "title": "Get started",
                 "text": "Browse open problems and apply to your first project.",
-                "icon": "🚀",
+                "icon": "rocket",
             }
         elif performance_score >= 80:
             performance_note = {
                 "title": "Strong track record",
                 "text": f"{performance_score}% performance score across your projects. Keep up the delivery quality.",
-                "icon": "🏆",
+                "icon": "trophy",
             }
         elif performance_score >= 60:
             performance_note = {
                 "title": "Good progress",
                 "text": f"{performance_score}% performance score. Completing active projects ahead of schedule will push this higher.",
-                "icon": "📈",
+                "icon": "trending-up",
             }
         else:
             performance_note = {
                 "title": "Keep going",
                 "text": "Completing your active projects is the fastest way to raise your score.",
-                "icon": "💪",
+                "icon": "dumbbell",
             }
 
         context = {

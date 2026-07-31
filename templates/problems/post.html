@@ -6,7 +6,7 @@
 
     {% if request.user.role != 'poster' and not request.user.is_staff %}
     <div class="card" style="text-align:center;padding:3rem 2rem;">
-      <div style="font-size:3rem;margin-bottom:1rem;">🔒</div>
+      <div style="margin-bottom:1rem;"><i data-lucide="lock" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
       <h2 style="font-size:1.4rem;font-weight:800;color:var(--text-primary);margin-bottom:0.75rem;">Posters Only</h2>
       <p style="color:var(--text-muted);margin-bottom:1.5rem;">You must be registered as a Problem Poster to submit a problem.</p>
       <a href="{% url 'dashboard' %}" class="btn btn-primary">Go to Dashboard</a>

@@ -14,15 +14,15 @@
                 {% for notification in notifications %}
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 1.25rem 0; {% if not forloop.last %}border-bottom: 1px solid var(--border);{% endif %} gap: 1rem;">
                         <div style="display: flex; gap: 1rem; align-items: flex-start;">
-                            <span style="font-size: 1.5rem; margin-top: 0.1rem; line-height: 1;">
+                            <span style="margin-top: 0.1rem; line-height: 1;">
                                 {% if "escrow" in notification.message.lower or "payment" in notification.message.lower %}
-                                    💳
+                                    <i data-lucide="credit-card" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
                                 {% elif "chat" in notification.message.lower or "message" in notification.message.lower %}
-                                    💬
+                                    <i data-lucide="message-circle" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
                                 {% elif "verify" in notification.message.lower or "approved" in notification.message.lower %}
-                                    ✅
+                                    <i data-lucide="circle-check-big" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
                                 {% else %}
-                                    🔔
+                                    <i data-lucide="bell" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
                                 {% endif %}
                             </span>
                             <div>
@@ -43,7 +43,7 @@
         {% else %}
             <!-- Empty State -->
             <div style="text-align: center; padding: 3rem 1rem;">
-                <div style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.3;">🔔</div>
+                <div style="margin-bottom: 1rem; opacity: 0.3;"><i data-lucide="bell" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
                 <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text); margin-bottom: 0.25rem;">No notifications yet</h3>
                 <p style="color: var(--text-muted); font-size: 0.9rem;">You don't have any notifications right now.</p>
             </div>
