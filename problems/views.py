@@ -1,8 +1,8 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
-from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement, ProblemAttachment
-from .serializers import ProblemSerializer, ApplicationSerializer, ProgressUpdateSerializer, MessageSerializer, EscrowAgreementSerializer
+from .models import Problem, Application, ProgressUpdate, Message, Escrow, EscrowTransaction, ProblemAttachment
+from .serializers import ProblemSerializer, ApplicationSerializer, ProgressUpdateSerializer, MessageSerializer, EscrowSerializer
 from .authz import get_problem_team, is_authorized_for_chat, get_chat_participants
 
 class ProblemListCreateView(generics.ListCreateAPIView):
@@ -99,8 +99,8 @@ class ProgressUpdateCreateView(generics.CreateAPIView):
 
             # If progress percentage is 100%, trigger the escrow completion review clock
             if percentage == 100:
-                escrow = problem.escrow_agreements.filter(status='fully_funded').first()
-                if escrow:
+                escrow = getattr(problem, 'escrow', None)
+                if escrow and escrow.status == 'funded':
                     from django.utils import timezone
                     escrow.completed_at = timezone.now()
                     escrow.save()
@@ -226,7 +226,9 @@ class ApplicationResponseView(generics.UpdateAPIView):
 
 
 class EscrowProposeView(generics.CreateAPIView):
-    serializer_class = EscrowAgreementSerializer
+    """Admin sets the agreed cost and whether the poster funds 70% or 100%
+    upfront. The developer pays nothing (item 4)."""
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def perform_create(self, serializer):
@@ -235,72 +237,75 @@ class EscrowProposeView(generics.CreateAPIView):
             problem = Problem.objects.get(id=problem_id)
         except Problem.DoesNotExist:
             raise PermissionDenied("Project not found.")
-            
+
         user = self.request.user
-        
-        # Access control: ONLY administrators / staff can propose the escrow agreement
+
         if not user.is_staff and user.role != 'admin':
             raise PermissionDenied("Only administrators can propose the escrow agreement.")
-            
-        # Check if active escrow already exists
-        existing = EscrowAgreement.objects.filter(problem=problem).exclude(status='cancelled').first()
+
+        existing = Escrow.objects.filter(problem=problem).exclude(status='cancelled').first()
         if existing:
             raise PermissionDenied("An active escrow agreement already exists for this project.")
-            
+
         agreed_cost = serializer.validated_data['agreed_cost']
-        
-        # Set status directly to 'agreed' since Admin sets this after mutual verbal agreement in chat
+        funding_percent_choice = serializer.validated_data.get('funding_percent_choice') or 100
+        if funding_percent_choice not in (70, 100):
+            raise PermissionDenied("funding_percent_choice must be 70 or 100.")
+
         escrow = serializer.save(
             problem=problem,
             proposed_by=user,
-            status='agreed'
+            status='agreed',
+            funding_percent_choice=funding_percent_choice,
         )
-        
-        # Post a System Message in Chat
+
         Message.objects.create(
             problem=problem,
             sender=user,
-            content=f"SYSTEM: Administrator {user.username} has established a Project Escrow Agreement with an agreed cost of {agreed_cost} GHS. Both parties can now deposit their 20% security deposit ({escrow.poster_deposit} GHS) to unlock the project."
+            content=(
+                f"SYSTEM: Administrator {user.username} has established a Project Escrow Agreement — "
+                f"{agreed_cost} GHS total cost. The poster funds {escrow.funding_percent_choice}% upfront "
+                f"({escrow.full_deposit_amount()} GHS). The developer pays nothing upfront; funds release "
+                f"automatically as milestones are confirmed."
+            )
         )
 
 
 class EscrowAcceptView(generics.UpdateAPIView):
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
+    """Kept for API completeness (a non-admin-initiated 'proposed' state);
+    in practice EscrowProposeView sets 'agreed' directly, same as before."""
+    queryset = Escrow.objects.all()
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, *args, **kwargs):
         escrow = self.get_object()
         user = request.user
         problem = escrow.problem
-        
-        # Must be the OTHER party in the project
+
         if user == escrow.proposed_by:
             return Response({"error": "You cannot accept your own proposed agreement."}, status=status.HTTP_400_BAD_REQUEST)
-            
         if user != problem.poster and user != problem.assigned_developer and not user.is_staff:
             return Response({"error": "Unauthorized to accept this escrow."}, status=status.HTTP_403_FORBIDDEN)
-            
         if escrow.status != 'proposed':
             return Response({"error": f"Escrow is in {escrow.status} state and cannot be accepted."}, status=status.HTTP_400_BAD_REQUEST)
-            
+
         escrow.status = 'agreed'
         escrow.save()
-        
-        # Post System Message in Chat
+
         Message.objects.create(
-            problem=problem,
-            sender=user,
-            content=f"SYSTEM: {user.username} accepted the Escrow Agreement! Both parties can now deposit their 20% security deposit ({escrow.poster_deposit} GHS) to unlock the work."
+            problem=problem, sender=user,
+            content=f"SYSTEM: {user.username} accepted the Escrow Agreement! The poster can now fund escrow to unlock the work."
         )
-        
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowAgreeView(generics.UpdateAPIView):
-    """FR-25: each party ticks a digital-consent checkbox before they may pay."""
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
+    """FR-25: each party ticks a digital-consent checkbox before the poster
+    may pay. developer_agreed now records consent to terms only — the
+    developer/team lead owes no deposit."""
+    queryset = Escrow.objects.all()
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, *args, **kwargs):
@@ -311,24 +316,28 @@ class EscrowAgreeView(generics.UpdateAPIView):
         problem = escrow.problem
 
         team = get_problem_team(problem)
-        authorized_dev_payer = team.leader if team else problem.assigned_developer
+        authorized_dev_party = team.leader if team else problem.assigned_developer
 
         if user == problem.poster:
             escrow.poster_agreed = True
             escrow.poster_agreed_at = timezone.now()
-        elif user == authorized_dev_payer:
+        elif user == authorized_dev_party:
             escrow.developer_agreed = True
             escrow.developer_agreed_at = timezone.now()
         else:
             return Response({"error": "Unauthorized to agree to this escrow."}, status=status.HTTP_403_FORBIDDEN)
 
         escrow.save()
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowVerifyPaymentView(generics.UpdateAPIView):
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
+    """Handles both the poster's initial deposit (70%/100% of agreed_cost)
+    and, when the escrow is 'awaiting_topup', the remaining-balance top-up.
+    Only the poster funds escrow under the new model (item 4) — the
+    developer/team lead pays nothing."""
+    queryset = Escrow.objects.all()
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, *args, **kwargs):
@@ -340,232 +349,96 @@ class EscrowVerifyPaymentView(generics.UpdateAPIView):
         if not reference:
             return Response({"error": "Paystack payment reference is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-        is_poster = (user == problem.poster)
+        if user != problem.poster and not user.is_staff:
+            return Response({"error": "Only the project poster funds escrow."}, status=status.HTTP_403_FORBIDDEN)
 
-        # Determine who is the authorised developer-side payer.
-        # For a team project that is the Team Lead; for a solo project it is the assigned developer.
-        team = get_problem_team(problem)
-        if team:
-            authorized_dev_payer = team.leader
+        if not escrow.poster_agreed:
+            return Response({"error": "You must digitally agree to the Project Agreement (see the PDF download) before paying."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if escrow.status == 'awaiting_topup':
+            expected = escrow.topup_amount()
+            tx_type = 'topup'
+        elif escrow.status == 'agreed':
+            expected = escrow.full_deposit_amount()
+            tx_type = 'deposit'
         else:
-            authorized_dev_payer = problem.assigned_developer
+            return Response({"error": f"Escrow is in '{escrow.status}' state and cannot accept a payment right now."}, status=status.HTTP_400_BAD_REQUEST)
 
-        is_authorized_dev_payer = (user == authorized_dev_payer)
-
-        if not is_poster and not is_authorized_dev_payer and not user.is_staff:
-            if team and user != problem.assigned_developer:
-                # Give a clear message to regular team members
-                from teams.models import TeamMembership
-                if TeamMembership.objects.filter(team=team, developer=user).exists():
-                    return Response(
-                        {"error": f"Only the Team Lead ({team.leader.username}) can pay the developer security deposit."},
-                        status=status.HTTP_403_FORBIDDEN
-                    )
-            return Response({"error": "Unauthorized to verify payments for this project."}, status=status.HTTP_403_FORBIDDEN)
-
-        # FR-25: both parties MUST digitally agree to the Project Agreement before paying.
-        if is_poster and not escrow.poster_agreed:
-            return Response({"error": "You must digitally agree to the Project Agreement (see the PDF download) before paying."}, status=status.HTTP_400_BAD_REQUEST)
-        if is_authorized_dev_payer and not escrow.developer_agreed:
-            return Response({"error": "You must digitally agree to the Project Agreement (see the PDF download) before paying."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Amount calculation
-        expected_deposit = escrow.poster_deposit if is_poster else escrow.developer_deposit
+        if expected <= 0:
+            return Response({"error": "Nothing is currently due."}, status=status.HTTP_400_BAD_REQUEST)
 
         from .paystack import verify_paystack_payment
-        verification = verify_paystack_payment(reference, expected_deposit)
-
+        verification = verify_paystack_payment(reference, expected)
         if not verification.get('status'):
             return Response({"error": verification.get('message', 'Paystack payment verification failed.')}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Update model based on roles
-        if is_poster:
-            if escrow.poster_paid:
-                return Response({"message": "Poster deposit already verified.", "escrow": EscrowAgreementSerializer(escrow).data})
-            escrow.poster_paid = True
-            escrow.poster_tx_ref = reference
-        elif is_authorized_dev_payer:
-            if escrow.developer_paid:
-                return Response({"message": "Developer deposit already verified.", "escrow": EscrowAgreementSerializer(escrow).data})
-            escrow.developer_paid = True
-            escrow.developer_tx_ref = reference
-            
-        # Adjust Status
-        if escrow.poster_paid and escrow.developer_paid:
-            escrow.status = 'fully_funded'
-            # Update problem status to assigned, lock it
+        import decimal
+        amount = decimal.Decimal(str(expected)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+        EscrowTransaction.objects.create(escrow=escrow, type=tx_type, amount=amount, paystack_reference=reference)
+        escrow.amount_funded += amount
+        escrow.status = 'funded'
+
+        if tx_type == 'deposit':
             problem.status = 'assigned'
             problem.save()
-            system_msg = f"SYSTEM: Escrow is FULLY FUNDED (40% total deposit paid)! Work is officially unlocked and active."
+            system_msg = (
+                f"SYSTEM: Poster funded escrow with {amount} GHS ({escrow.funding_percent_choice}% of "
+                f"{escrow.agreed_cost} GHS agreed cost). Work is officially unlocked."
+            )
         else:
-            escrow.status = 'partially_funded'
-            system_msg = f"SYSTEM: {user.username} has deposited their 20% security deposit ({expected_deposit} GHS)."
-            
+            system_msg = f"SYSTEM: Poster topped up escrow with {amount} GHS. Blocked milestone releases will now be retried."
+
         escrow.save()
-        
-        # Post system chat message
-        Message.objects.create(
-            problem=problem,
-            sender=user,
-            content=system_msg
-        )
-        
-        # Create a notification for the other user
+        Message.objects.create(problem=problem, sender=user, content=system_msg)
+
+        if tx_type == 'topup':
+            from .escrow_engine import attempt_pending_topup_releases
+            attempt_pending_topup_releases(escrow)
+            escrow.refresh_from_db()
+
         from notifications.utils import notify
-        other_user = problem.assigned_developer if is_poster else problem.poster
-        if other_user:
+        if problem.assigned_developer:
             notify(
-                other_user,
+                problem.assigned_developer,
                 f"Escrow payment update for project '{problem.title}': {system_msg}",
                 subject="AfriSolve Hub: Escrow payment update",
             )
-        
-        return Response(EscrowAgreementSerializer(escrow).data)
 
-
-class EscrowReleaseView(generics.UpdateAPIView):
-    """FR-32: the poster's sign-off on delivery. Per SRS design constraint
-    2.5 ("admin-mediated escrow release always") and FR-33, this does NOT
-    move any money itself — it flags the escrow for an admin to actually
-    release via EscrowAdminReleaseView below."""
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def patch(self, request, *args, **kwargs):
-        escrow = self.get_object()
-        user = request.user
-        problem = escrow.problem
-
-        # Only the problem poster or admin can sign off on delivery
-        if user != problem.poster and not user.is_staff:
-            return Response({"error": "Only the project poster can approve delivery."}, status=status.HTTP_403_FORBIDDEN)
-
-        if escrow.status != 'fully_funded':
-            return Response({"error": "Only fully funded escrows can be approved for release."}, status=status.HTTP_400_BAD_REQUEST)
-
-        from django.utils import timezone
-        escrow.status = 'pending_release'
-        escrow.poster_signed_off_at = timezone.now()
-        escrow.save()
-
-        # Post system message
-        Message.objects.create(
-            problem=problem,
-            sender=user,
-            content=f"SYSTEM: {user.username} approved the deliverables. An AfriSolve administrator has been notified to release the developer's escrowed deposit."
-        )
-
-        # FR-33: notify admins to release the escrowed funds.
-        from notifications.utils import notify
-        from users.models import CustomUser
-        for admin in CustomUser.objects.filter(role='admin'):
-            notify(
-                admin,
-                f"✅ {user.username} approved delivery on '{problem.title}'. Please release the developer's escrowed deposit.",
-                subject="AfriSolve Hub: Escrow release needed",
-            )
-
-        return Response(EscrowAgreementSerializer(escrow).data)
-
-
-class EscrowAdminReleaseView(generics.UpdateAPIView):
-    """FR-33/FR-28: admin-triggered release of the developer's 20% deposit
-    (net of the platform fee) via the real Paystack Transfer API, once the
-    poster has signed off on delivery (EscrowReleaseView, FR-32)."""
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def patch(self, request, *args, **kwargs):
-        escrow = self.get_object()
-        user = request.user
-        problem = escrow.problem
-
-        if not user.is_staff and user.role != 'admin':
-            return Response({"error": "Only administrators can release escrow funds."}, status=status.HTTP_403_FORBIDDEN)
-
-        if escrow.status != 'pending_release':
-            return Response({"error": "This escrow is not awaiting release."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not problem.assigned_developer:
-            return Response({"error": "No assigned developer to receive the payout."}, status=status.HTTP_400_BAD_REQUEST)
-
-        dev_net = escrow.net_payout(escrow.developer_deposit)
-
-        from .paystack import transfer_forfeited_funds
-        result = transfer_forfeited_funds(
-            problem.assigned_developer, dev_net, f"Escrow release payout for project '{problem.title}'"
-        )
-        if not result.get('status'):
-            return Response({"error": result.get('message', 'Transfer failed.')}, status=status.HTTP_400_BAD_REQUEST)
-
-        from django.utils import timezone
-        escrow.dev_payout_transfer_ref = result.get('transfer_code')
-        escrow.status = 'completed'
-        escrow.completed_at = timezone.now()
-        escrow.save()
-
-        problem.status = 'completed'
-        problem.save()
-
-        Message.objects.create(
-            problem=problem,
-            sender=user,
-            content=f"SYSTEM: Administrator {user.username} released the escrow. The developer's 20% security deposit ({dev_net} GHS after the {escrow.platform_fee_percent}% platform fee) has been transferred. Poster, please pay the remaining 80% balance ({float(escrow.agreed_cost) * 0.8} GHS) to finish the contract."
-        )
-
-        from notifications.utils import notify
-        notify(
-            problem.assigned_developer,
-            f"Congratulations! Your escrow payout ({dev_net} GHS after fees) for '{problem.title}' has been released.",
-            subject="AfriSolve Hub: Escrow released",
-        )
-        notify(
-            problem.poster,
-            f"The escrow for '{problem.title}' has been released to the developer by an administrator.",
-            subject="AfriSolve Hub: Escrow released",
-        )
-
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowDisputeView(generics.UpdateAPIView):
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
+    queryset = Escrow.objects.all()
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, *args, **kwargs):
         escrow = self.get_object()
         user = request.user
         problem = escrow.problem
-        
-        # Either developer or poster can dispute
+
         if user != problem.poster and user != problem.assigned_developer and not user.is_staff:
             return Response({"error": "Unauthorized to dispute this project."}, status=status.HTTP_403_FORBIDDEN)
-            
-        if escrow.status not in ['fully_funded', 'partially_funded']:
+
+        if escrow.status not in ['funded', 'awaiting_topup']:
             return Response({"error": "Cannot dispute an inactive or completed escrow."}, status=status.HTTP_400_BAD_REQUEST)
-            
+
         escrow.status = 'disputed'
         escrow.save()
-        
-        # Post system message
+
         Message.objects.create(
-            problem=problem,
-            sender=user,
+            problem=problem, sender=user,
             content=f"SYSTEM: A dispute has been filed by {user.username} regarding this project. Escrow funds are frozen. An AfriSolve administrator will investigate and contact both parties."
         )
-
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowQuitView(generics.UpdateAPIView):
     """FR-26/27: a party reports quitting/abandoning the project. This flags
-    the escrow for admin review; the deposit transfer itself is a separate,
+    the escrow for admin review; the payout/refund is a separate,
     manually-triggered admin action (FR-43, see EscrowForfeitView)."""
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
+    queryset = Escrow.objects.all()
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, *args, **kwargs):
@@ -575,16 +448,16 @@ class EscrowQuitView(generics.UpdateAPIView):
         reason = request.data.get('reason', '').strip() or 'No reason given.'
 
         team = get_problem_team(problem)
-        authorized_dev_payer = team.leader if team else problem.assigned_developer
+        authorized_dev_party = team.leader if team else problem.assigned_developer
 
         if user == problem.poster:
             quitting_party = 'poster'
-        elif user == authorized_dev_payer:
+        elif user == authorized_dev_party:
             quitting_party = 'developer'
         else:
             return Response({"error": "Only the poster or the assigned developer/team lead can report quitting."}, status=status.HTTP_403_FORBIDDEN)
 
-        if escrow.status not in ['agreed', 'partially_funded', 'fully_funded']:
+        if escrow.status not in ['agreed', 'funded', 'awaiting_topup']:
             return Response({"error": f"Cannot quit an escrow in '{escrow.status}' state."}, status=status.HTTP_400_BAD_REQUEST)
 
         escrow.forfeited_party = quitting_party
@@ -593,9 +466,11 @@ class EscrowQuitView(generics.UpdateAPIView):
         escrow.save()
 
         Message.objects.create(
-            problem=problem,
-            sender=user,
-            content=f"SYSTEM: {user.username} has reported quitting/cancelling this project. An administrator will review and process forfeiture of the {quitting_party}'s 20% deposit to the other party."
+            problem=problem, sender=user,
+            content=(
+                f"SYSTEM: {user.username} has reported quitting/cancelling this project. An administrator "
+                f"will review and process the remaining escrow balance ({escrow.remaining_available()} GHS)."
+            )
         )
 
         from notifications.utils import notify
@@ -603,81 +478,48 @@ class EscrowQuitView(generics.UpdateAPIView):
         for admin in CustomUser.objects.filter(role='admin'):
             notify(
                 admin,
-                f"⚠️ {user.username} reported quitting on project '{problem.title}'. Forfeiture of the {quitting_party}'s deposit needs review.",
+                f"⚠️ {user.username} reported quitting on project '{problem.title}'. Remaining escrow balance needs review.",
                 subject="AfriSolve Hub: Forfeiture review needed",
             )
 
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowForfeitView(generics.UpdateAPIView):
-    """FR-43: admin manually triggers the Paystack Transfer payout of a
-    forfeited deposit to the remaining party."""
-    queryset = EscrowAgreement.objects.all()
-    serializer_class = EscrowAgreementSerializer
+    """FR-43: admin manually triggers payout of the escrow's remaining
+    un-released balance — to the developer if the poster quit (forfeit), or
+    back to the poster if the developer quit (refund), via
+    problems.escrow_engine.process_forfeiture."""
+    queryset = Escrow.objects.all()
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, *args, **kwargs):
         escrow = self.get_object()
         user = request.user
-        problem = escrow.problem
 
         if not user.is_staff and user.role != 'admin':
-            return Response({"error": "Only administrators can process forfeiture transfers."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Only administrators can process forfeiture/refund transfers."}, status=status.HTTP_403_FORBIDDEN)
 
         if not escrow.forfeited_party:
             return Response({"error": "No forfeiture has been reported for this escrow."}, status=status.HTTP_400_BAD_REQUEST)
-        if escrow.forfeit_transfer_ref:
+        if escrow.status.startswith('forfeited_by_'):
             return Response({"error": "Forfeiture has already been processed."}, status=status.HTTP_400_BAD_REQUEST)
 
-        quitting_party = escrow.forfeited_party
-        if quitting_party == 'developer':
-            if not escrow.developer_paid:
-                return Response({"error": "Developer never paid their deposit — nothing to forfeit."}, status=status.HTTP_400_BAD_REQUEST)
-            forfeited_amount = escrow.developer_deposit
-            recipient = problem.poster
-        else:
-            if not escrow.poster_paid:
-                return Response({"error": "Poster never paid their deposit — nothing to forfeit."}, status=status.HTTP_400_BAD_REQUEST)
-            forfeited_amount = escrow.poster_deposit
-            recipient = problem.assigned_developer
-            if not recipient:
-                return Response({"error": "No assigned developer to receive the transfer."}, status=status.HTTP_400_BAD_REQUEST)
+        remaining = escrow.remaining_available()
+        if remaining <= 0:
+            return Response({"error": "No remaining escrow balance to process."}, status=status.HTTP_400_BAD_REQUEST)
 
-        net_amount = escrow.net_payout(forfeited_amount)
+        from .escrow_engine import process_forfeiture
+        ok, message = process_forfeiture(escrow, remaining)
+        if not ok:
+            return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
 
-        from .paystack import transfer_forfeited_funds
-        result = transfer_forfeited_funds(recipient, net_amount, f"Forfeiture payout for project '{problem.title}'")
-        if not result.get('status'):
-            return Response({"error": result.get('message', 'Transfer failed.')}, status=status.HTTP_400_BAD_REQUEST)
-
-        from django.utils import timezone
-        escrow.forfeit_transfer_ref = result.get('transfer_code')
-        escrow.status = f'forfeited_by_{quitting_party}'
-        escrow.completed_at = timezone.now()
-        escrow.save()
-
-        problem.status = 'completed'
-        problem.save()
-
-        from notifications.utils import notify
-        notify(
-            recipient,
-            f"💸 The {quitting_party}'s forfeited 20% deposit ({net_amount} GHS after the {escrow.platform_fee_percent}% platform fee) has been transferred to you for project '{problem.title}'.",
-            subject="AfriSolve Hub: Forfeiture payout processed",
-        )
-
-        Message.objects.create(
-            problem=problem,
-            sender=user,
-            content=f"SYSTEM: Administrator {user.username} processed the forfeiture. {net_amount} GHS transferred to {recipient.username}."
-        )
-
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowActiveView(generics.GenericAPIView):
-    serializer_class = EscrowAgreementSerializer
+    serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, problem_id):
@@ -690,11 +532,11 @@ class EscrowActiveView(generics.GenericAPIView):
         if not is_authorized_for_chat(problem, user):
             return Response({"error": "Unauthorized to view escrow details."}, status=status.HTTP_403_FORBIDDEN)
 
-        escrow = EscrowAgreement.objects.filter(problem=problem).exclude(status='cancelled').first()
+        escrow = Escrow.objects.filter(problem=problem).exclude(status='cancelled').first()
         if not escrow:
             return Response(None, status=status.HTTP_200_OK)
 
-        return Response(EscrowAgreementSerializer(escrow).data)
+        return Response(EscrowSerializer(escrow).data)
 
 
 class EscrowTeamInfoView(generics.GenericAPIView):
@@ -759,16 +601,16 @@ import hashlib
 import json
 import re as _re
 from django.conf import settings
-from django.db.models import Q
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST as _require_POST_webhook
 
-# Our client generates references shaped like escrow_<id>_<party>_<...>
+# Our client generates references shaped like escrow_<id>_<type>_<...>
 # so the webhook (which has no other link back to our escrow rows, since we
 # don't call Paystack's Initialize Transaction endpoint server-side) can
-# identify which deposit a given charge.success event belongs to.
-_PAYSTACK_REF_PATTERN = _re.compile(r'^escrow_(\d+)_(poster|developer)_')
+# identify which deposit/top-up a given charge.success event belongs to.
+# Only the poster ever pays into escrow under the new model (item 4).
+_PAYSTACK_REF_PATTERN = _re.compile(r'^escrow_(\d+)_(deposit|topup)_')
 
 
 @csrf_exempt
@@ -797,46 +639,41 @@ def paystack_webhook_view(request):
     if not match:
         return HttpResponse(status=200)
 
-    escrow_id, party = match.group(1), match.group(2)
-    escrow = EscrowAgreement.objects.filter(id=escrow_id).first()
+    escrow_id, tx_type = match.group(1), match.group(2)
+    escrow = Escrow.objects.filter(id=escrow_id).first()
     if not escrow:
         return HttpResponse(status=200)
 
-    # NFR-11: idempotent — ignore a reference that's already been recorded,
-    # including reuse against a different escrow (replay protection).
-    already_used = EscrowAgreement.objects.filter(
-        Q(poster_tx_ref=reference) | Q(developer_tx_ref=reference)
-    ).exclude(id=escrow.id).exists()
-    if already_used:
+    # NFR-11: idempotent — ignore a reference that's already been recorded
+    # (replay protection).
+    if EscrowTransaction.objects.filter(paystack_reference=reference).exists():
         return HttpResponse(status=200)
 
-    expected_deposit = escrow.poster_deposit if party == 'poster' else escrow.developer_deposit
-    if abs(amount_ghs - float(expected_deposit)) > 0.5:
+    expected = escrow.topup_amount() if tx_type == 'topup' else escrow.full_deposit_amount()
+    if abs(amount_ghs - float(expected)) > 0.5:
+        return HttpResponse(status=200)
+    if escrow.status not in ('agreed', 'awaiting_topup', 'funded'):
         return HttpResponse(status=200)
 
-    if party == 'poster':
-        if escrow.poster_paid:
-            return HttpResponse(status=200)
-        escrow.poster_paid = True
-        escrow.poster_tx_ref = reference
-    else:
-        if escrow.developer_paid:
-            return HttpResponse(status=200)
-        escrow.developer_paid = True
-        escrow.developer_tx_ref = reference
+    import decimal
+    amount = decimal.Decimal(str(expected)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+    EscrowTransaction.objects.create(escrow=escrow, type=tx_type, amount=amount, paystack_reference=reference)
+    escrow.amount_funded += amount
+    escrow.status = 'funded'
 
-    if escrow.poster_paid and escrow.developer_paid:
-        escrow.status = 'fully_funded'
+    if tx_type == 'deposit':
         escrow.problem.status = 'assigned'
         escrow.problem.save()
-    else:
-        escrow.status = 'partially_funded'
     escrow.save()
+
+    if tx_type == 'topup':
+        from .escrow_engine import attempt_pending_topup_releases
+        attempt_pending_topup_releases(escrow)
 
     Message.objects.create(
         problem=escrow.problem,
         sender=escrow.proposed_by,
-        content=f"SYSTEM: Payment confirmed via Paystack webhook for the {party} deposit ({expected_deposit} GHS)."
+        content=f"SYSTEM: Payment confirmed via Paystack webhook — {tx_type} of {amount} GHS."
     )
 
     return HttpResponse(status=200)
@@ -884,7 +721,7 @@ def problem_list_view(request):
 def escrow_agreement_pdf_view(request, escrow_id):
     """FR-25: downloadable PDF Project Agreement."""
     from django.http import HttpResponse
-    escrow = get_object_or_404(EscrowAgreement, id=escrow_id)
+    escrow = get_object_or_404(Escrow, id=escrow_id)
     problem = escrow.problem
 
     if not is_authorized_for_chat(problem, request.user):
@@ -992,13 +829,16 @@ def problem_chat_view(request, pk):
     chat_messages = Message.objects.filter(problem=problem).order_by('created_at').select_related('sender')
 
     # Get active escrow
-    escrow = EscrowAgreement.objects.filter(problem=problem).exclude(status='cancelled').first()
+    escrow = Escrow.objects.filter(problem=problem).exclude(status='cancelled').first()
 
-    can_pay_dev_deposit = False
+    # Item 4: the developer never pays into escrow anymore, but this still
+    # identifies who's authorized to act on the dev side (agree/quit) — the
+    # team lead for a team project, or the solo assigned developer.
+    is_dev_side_authorized = False
     if team_info:
-        can_pay_dev_deposit = team_info.get('current_user_is_team_lead', False)
+        is_dev_side_authorized = team_info.get('current_user_is_team_lead', False)
     elif problem.assigned_developer:
-        can_pay_dev_deposit = (user == problem.assigned_developer)
+        is_dev_side_authorized = (user == problem.assigned_developer)
 
     return render(request, 'problems/chat.html', {
         'problem': problem,
@@ -1006,7 +846,7 @@ def problem_chat_view(request, pk):
         'escrow': escrow,
         'is_poster': is_poster,
         'team_info': team_info,
-        'can_pay_dev_deposit': can_pay_dev_deposit,
+        'is_dev_side_authorized': is_dev_side_authorized,
         'is_admin': user.is_staff or getattr(user, 'role', '') == 'admin',
         'paystack_public_key': settings.PAYSTACK_PUBLIC_KEY,
     })
@@ -1081,8 +921,8 @@ def progress_create_view(request, pk=None):
         )
 
         if int(percentage) == 100:
-            escrow = problem.escrow_agreements.filter(status='fully_funded').first()
-            if escrow:
+            escrow = getattr(problem, 'escrow', None)
+            if escrow and escrow.status == 'funded':
                 from django.utils import timezone
                 escrow.completed_at = timezone.now()
                 escrow.save()
@@ -1222,5 +1062,16 @@ def milestone_confirm_view(request, pk):
             f"✅ Your milestone '{milestone.title}' on '{problem.title}' was confirmed.",
             subject=f"AfriSolve Hub: Milestone confirmed on '{problem.title}'",
         )
-    django_messages.success(request, f"Milestone '{milestone.title}' confirmed. {sync_message}")
+
+    # Item 4: attempt the proportional escrow release for this milestone.
+    # Independent of the GitHub sync outcome above — code sync and money
+    # movement are unrelated failure domains.
+    release_message = ""
+    escrow = getattr(problem, 'escrow', None)
+    if escrow:
+        from .escrow_engine import release_milestone
+        released, release_msg = release_milestone(milestone)
+        release_message = f" {release_msg}"
+
+    django_messages.success(request, f"Milestone '{milestone.title}' confirmed. {sync_message}{release_message}")
     return redirect('problems:milestones', pk=pk)

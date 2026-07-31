@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement
+from .models import Problem, Application, ProgressUpdate, Message, Escrow, EscrowTransaction, Milestone
 
 @admin.register(Problem)
 class ProblemAdmin(admin.ModelAdmin):
@@ -28,8 +28,20 @@ class MessageAdmin(admin.ModelAdmin):
         return obj.content[:50]
     content_snippet.short_description = 'Content'
 
-@admin.register(EscrowAgreement)
-class EscrowAgreementAdmin(admin.ModelAdmin):
-    list_display = ('id', 'problem', 'agreed_cost', 'poster_deposit', 'developer_deposit', 'status', 'poster_paid', 'developer_paid', 'created_at')
-    list_filter = ('status', 'poster_paid', 'developer_paid')
+@admin.register(Escrow)
+class EscrowAdmin(admin.ModelAdmin):
+    list_display = ('id', 'problem', 'agreed_cost', 'funding_percent_choice', 'amount_funded', 'amount_released', 'status', 'created_at')
+    list_filter = ('status', 'funding_percent_choice')
     search_fields = ('problem__title', 'proposed_by__username')
+
+@admin.register(EscrowTransaction)
+class EscrowTransactionAdmin(admin.ModelAdmin):
+    list_display = ('id', 'escrow', 'type', 'amount', 'status', 'paystack_reference', 'created_at')
+    list_filter = ('type', 'status')
+    search_fields = ('escrow__problem__title', 'paystack_reference')
+
+@admin.register(Milestone)
+class MilestoneAdmin(admin.ModelAdmin):
+    list_display = ('id', 'problem', 'title', 'percentage_weight', 'status', 'github_sync_status')
+    list_filter = ('status', 'github_sync_status')
+    search_fields = ('problem__title', 'title')

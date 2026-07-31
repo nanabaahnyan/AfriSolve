@@ -83,10 +83,12 @@ def verify_paystack_payment(reference, expected_amount_ghs):
         }
 
 
-def transfer_forfeited_funds(recipient_user, amount_ghs, reason):
-    """FR-26/27/43: pay out a forfeited deposit to the remaining party via the
-    Paystack Transfer API. Mirrors verify_paystack_payment's mock/live split so
-    this works out of the box in development without live Paystack credentials.
+def transfer_funds(recipient_user, amount_ghs, reason):
+    """Item 4: generic Paystack Transfer payout, used for milestone releases,
+    forfeiture payouts, and refunds alike — the recipient/amount/reason fully
+    describe the transfer, there's nothing forfeiture-specific about the API
+    call itself. Mirrors verify_paystack_payment's mock/live split so this
+    works out of the box in development without live Paystack credentials.
     """
     secret_key = getattr(settings, 'PAYSTACK_SECRET_KEY', 'sk_test_mock_afrisolve_secret_key_9999')
 

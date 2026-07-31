@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Problem, Application, ProgressUpdate, Message, EscrowAgreement
+from .models import Problem, Application, ProgressUpdate, Message, Escrow, EscrowTransaction, Milestone
 from users.serializers import PublicUserSerializer
 
 
@@ -72,12 +72,37 @@ class MessageSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class EscrowAgreementSerializer(serializers.ModelSerializer):
+class MilestoneSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Milestone
+        fields = '__all__'
+        read_only_fields = (
+            'status', 'submitted_at', 'confirmed_at', 'confirmed_by',
+            'github_sync_status', 'github_fork_url', 'github_synced_at', 'github_sync_error',
+        )
+
+
+class EscrowTransactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EscrowTransaction
+        fields = '__all__'
+        read_only_fields = ('escrow', 'milestone', 'amount', 'paystack_reference', 'status', 'created_at')
+
+
+class EscrowSerializer(serializers.ModelSerializer):
     proposed_by_details = PublicUserSerializer(source='proposed_by', read_only=True)
     problem_details = ProblemSerializer(source='problem', read_only=True)
+    transactions = EscrowTransactionSerializer(many=True, read_only=True)
+    remaining_available = serializers.SerializerMethodField()
 
     class Meta:
-        model = EscrowAgreement
+        model = Escrow
         fields = '__all__'
-        read_only_fields = ('problem', 'poster_deposit', 'developer_deposit', 'poster_paid', 'developer_paid', 'poster_tx_ref', 'developer_tx_ref', 'status', 'proposed_by')
+        read_only_fields = (
+            'problem', 'amount_funded', 'amount_released', 'status', 'proposed_by',
+            'completed_at', 'transactions',
+        )
+
+    def get_remaining_available(self, obj):
+        return obj.remaining_available()
 

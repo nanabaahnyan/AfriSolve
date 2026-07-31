@@ -127,12 +127,12 @@
         <div style="display:flex;align-items:center;gap:0.75rem;">
           <span style="font-size:1.5rem;">🤝</span>
           <div>
-            <div style="font-weight:800;font-size:0.875rem;color:var(--text-primary);">Mutual Security Agreement (Escrow) Pending</div>
+            <div style="font-weight:800;font-size:0.875rem;color:var(--text-primary);">Escrow Agreement Pending</div>
             <div style="font-size:0.775rem;color:var(--text-muted);">
               {% if is_admin %}
-                Establish the 20% + 20% mutual security escrow after both parties agree on cost in chat.
+                Set the agreed cost and whether the poster funds 70% or 100% upfront once both parties agree on price in chat.
               {% else %}
-                Discuss and agree on the project budget here. An admin will set up the Escrow once settled.
+                Discuss and agree on the project budget here. An admin will set up the escrow once settled.
               {% endif %}
             </div>
           </div>
@@ -154,25 +154,22 @@
             <span class="escrow-badge" style="
               {% if escrow.status == 'proposed' %}background:var(--warning-bg);color:var(--warning);border:1px solid var(--warning);
               {% elif escrow.status == 'agreed' %}background:var(--info-bg);color:var(--info);border:1px solid var(--info);
-              {% elif escrow.status == 'fully_funded' %}background:var(--success-bg);color:var(--success);border:1px solid var(--success);
-              {% elif escrow.status == 'pending_release' %}background:var(--accent-light);color:var(--accent);border:1px solid var(--accent);
+              {% elif escrow.status == 'funded' %}background:var(--success-bg);color:var(--success);border:1px solid var(--success);
+              {% elif escrow.status == 'awaiting_topup' %}background:var(--warning-bg);color:var(--warning);border:1px solid var(--warning);
               {% elif escrow.status == 'completed' %}background:var(--accent);color:#fff;
               {% else %}background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger);
               {% endif %}">
-              {{ escrow.status|title }}
+              {{ escrow.get_status_display }}
             </span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:1.5rem;font-size:0.78rem;color:var(--text-muted);">
-            <span>Poster Deposit ({{ escrow.poster_deposit|floatformat:0 }} GHS):
-              <strong style="color:{% if escrow.poster_paid %}var(--success){% else %}var(--warning){% endif %}">
-                {% if escrow.poster_paid %}🟢 Paid{% else %}🟡 Unpaid{% endif %}
-              </strong>
-            </span>
-            <span>Developer Deposit ({{ escrow.developer_deposit|floatformat:0 }} GHS):
-              <strong style="color:{% if escrow.developer_paid %}var(--success){% else %}var(--warning){% endif %}">
-                {% if escrow.developer_paid %}🟢 Paid{% else %}🟡 Unpaid{% endif %}
-              </strong>
-            </span>
+            <span>Funding: <strong style="color:var(--text-primary);">{{ escrow.funding_percent_choice }}% upfront</strong></span>
+            <span>Funded: <strong style="color:var(--success);">{{ escrow.amount_funded|floatformat:0 }} GHS</strong></span>
+            <span>Released: <strong style="color:var(--accent);">{{ escrow.amount_released|floatformat:0 }} GHS</strong></span>
+            {% if escrow.status == 'awaiting_topup' %}
+            <span>Top-up due: <strong style="color:var(--warning);">{{ escrow.topup_amount|floatformat:0 }} GHS</strong></span>
+            {% endif %}
+            <span>Developer pays: <strong>0 GHS upfront</strong></span>
           </div>
         </div>
 
@@ -186,48 +183,40 @@
             {% endif %}
           {% endif %}
 
-          {% if escrow.status == 'agreed' or escrow.status == 'partially_funded' %}
+          {% if escrow.status == 'agreed' or escrow.status == 'awaiting_topup' %}
             <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.78rem;color:var(--accent);font-weight:700;text-decoration:underline;">📄 Download Agreement PDF</a>
 
-            {% if is_poster and not escrow.poster_paid %}
+            {% if is_poster %}
               {% if not escrow.poster_agreed %}
               <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;color:var(--text-secondary);cursor:pointer;">
                 <input type="checkbox" id="agree-checkbox" onchange="handleAgreeEscrow('{{ escrow.id }}', this)">
                 I have read and digitally agree to the Project Agreement & <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
               </label>
+              {% elif escrow.status == 'agreed' %}
+              <button onclick="handlePaystackPayment('deposit', '{{ escrow.id }}', {{ escrow.full_deposit_amount }})" class="btn" style="background:var(--success);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
+                Fund Escrow ({{ escrow.funding_percent_choice }}% — {{ escrow.full_deposit_amount|floatformat:0 }} GHS)
+              </button>
               {% else %}
-              <button onclick="handlePaystackDeposit(true, '{{ escrow.id }}', {{ escrow.poster_deposit }})" class="btn" style="background:var(--success);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
-                Pay 20% Deposit ({{ escrow.poster_deposit|floatformat:0 }} GHS)
+              <button onclick="handlePaystackPayment('topup', '{{ escrow.id }}', {{ escrow.topup_amount }})" class="btn" style="background:var(--warning);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
+                Top Up Remaining Balance ({{ escrow.topup_amount|floatformat:0 }} GHS)
               </button>
               {% endif %}
-            {% elif is_poster and escrow.poster_paid %}
-            <span style="background:var(--success-bg);color:var(--success);border:1px solid var(--success);padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">✓ Your Deposit Secured</span>
-            {% endif %}
-
-            {% if not is_poster and not escrow.developer_paid %}
-              {% if can_pay_dev_deposit %}
-                {% if not escrow.developer_agreed %}
-                <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;color:var(--text-secondary);cursor:pointer;">
-                  <input type="checkbox" id="agree-checkbox" onchange="handleAgreeEscrow('{{ escrow.id }}', this)">
-                  I have read and digitally agree to the Project Agreement & <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
-                </label>
-                {% else %}
-                <button onclick="handlePaystackDeposit(false, '{{ escrow.id }}', {{ escrow.developer_deposit }})" class="btn" style="background:var(--success);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
-                  Pay 20% Deposit ({{ escrow.developer_deposit|floatformat:0 }} GHS)
-                </button>
-                {% endif %}
+            {% else %}
+              {% if not escrow.developer_agreed and is_dev_side_authorized %}
+              <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;color:var(--text-secondary);cursor:pointer;">
+                <input type="checkbox" id="agree-checkbox" onchange="handleAgreeEscrow('{{ escrow.id }}', this)">
+                I have read and digitally agree to the Project Agreement & <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
+              </label>
               {% else %}
-              <span style="background:var(--warning-bg);color:var(--warning);border:1px solid var(--warning);padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">
-                ⏳ Awaiting deposit by Team Lead{% if team_info.team_lead_username %} ({{ team_info.team_lead_username }}){% endif %}
+              <span style="background:var(--info-bg);color:var(--info);border:1px solid var(--info);padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">
+                ⏳ Awaiting poster's payment — you pay nothing upfront
               </span>
               {% endif %}
-            {% elif not is_poster and escrow.developer_paid %}
-            <span style="background:var(--success-bg);color:var(--success);border:1px solid var(--success);padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">✓ Team Deposit Secured</span>
             {% endif %}
           {% endif %}
 
-          {% if escrow.status == 'agreed' or escrow.status == 'partially_funded' or escrow.status == 'fully_funded' %}{% if not escrow.forfeited_party %}
-            {% if is_poster or can_pay_dev_deposit %}
+          {% if escrow.status == 'agreed' or escrow.status == 'funded' or escrow.status == 'awaiting_topup' %}{% if not escrow.forfeited_party %}
+            {% if is_poster or is_dev_side_authorized %}
             <button onclick="handleQuitEscrow('{{ escrow.id }}')" class="btn" style="background:none;border:1px solid var(--danger);color:var(--danger);font-size:0.75rem;padding:0.4rem 1rem;">
               🚩 Report Quit / Cancel
             </button>
@@ -235,44 +224,28 @@
           {% endif %}{% endif %}
 
           {% if escrow.forfeited_party %}
-            {% if escrow.forfeit_transfer_ref %}
-            <span style="color:var(--success);font-weight:700;font-size:0.8rem;">✓ Forfeiture processed — {{ escrow.forfeited_party }}'s deposit transferred.</span>
+            {% if escrow.status == 'forfeited_by_poster' or escrow.status == 'forfeited_by_developer' %}
+            <span style="color:var(--success);font-weight:700;font-size:0.8rem;">✓ Forfeiture processed — remaining balance transferred.</span>
             {% elif is_admin %}
             <button onclick="handleForfeitEscrow('{{ escrow.id }}')" class="btn" style="background:var(--danger);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
-              💸 Process Forfeiture Transfer ({{ escrow.forfeited_party }})
+              💸 Process Forfeiture/Refund ({{ escrow.forfeited_party }} quit)
             </button>
             {% else %}
             <span style="color:var(--danger);font-weight:700;font-size:0.8rem;">⚠️ Forfeiture reported ({{ escrow.forfeited_party }}) — awaiting admin review.</span>
             {% endif %}
           {% endif %}
 
-          {% if escrow.status == 'fully_funded' %}
-            {% if is_poster %}
-            {% if escrow.completed_at %}
-            <button onclick="handleReleaseEscrow('{{ escrow.id }}')" class="btn" style="background:var(--success);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">Approve Delivery</button>
-            {% else %}
-            <span style="color:var(--text-muted);font-size:0.8rem;font-style:italic;">Work in progress...</span>
-            {% endif %}
-            <button onclick="handleDisputeEscrow('{{ escrow.id }}')" class="btn" style="background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger);font-size:0.8rem;padding:0.5rem 1.25rem;">File Dispute</button>
-            {% else %}
-            {% if escrow.completed_at %}
-            <span style="color:var(--success);font-weight:700;font-size:0.82rem;">✓ Deliverables submitted. Awaiting Poster review.</span>
-            {% else %}
-            <span style="color:var(--text-muted);font-size:0.78rem;font-style:italic;">Set progress to 100% in dashboard to initiate review.</span>
-            {% endif %}
-            {% endif %}
+          {% if escrow.status == 'funded' or escrow.status == 'awaiting_topup' %}
+          <a href="{% url 'problems:milestones' problem.pk %}" class="btn" style="background:var(--accent);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
+            View Milestones — funds release as they're confirmed
+          </a>
+          {% if not escrow.forfeited_party %}
+          <button onclick="handleDisputeEscrow('{{ escrow.id }}')" class="btn" style="background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger);font-size:0.8rem;padding:0.5rem 1.25rem;">File Dispute</button>
           {% endif %}
-
-          {% if escrow.status == 'pending_release' %}
-            {% if is_admin %}
-            <button onclick="handleAdminReleaseEscrow('{{ escrow.id }}')" class="btn" style="background:var(--accent);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">Release Funds to Developer</button>
-            {% else %}
-            <span style="color:var(--accent);font-weight:700;font-size:0.82rem;">⌛ Poster approved delivery. Awaiting admin fund release.</span>
-            {% endif %}
           {% endif %}
 
           {% if escrow.status == 'completed' %}
-          <span style="color:var(--success);font-weight:800;font-size:0.875rem;">🏆 Contract Settled</span>
+          <span style="color:var(--success);font-weight:800;font-size:0.875rem;">🏆 Contract Settled — {{ escrow.amount_released|floatformat:0 }} GHS released</span>
           {% endif %}
 
           {% if escrow.status == 'disputed' %}
@@ -361,20 +334,27 @@
       <label class="form-label">Agreed Project Cost (GHS)</label>
       <input type="number" id="agreed-cost-input" min="1" placeholder="E.g., 2500"
         class="form-control" style="font-size:1.1rem;font-weight:700;"
-        oninput="updateDepositPreview(this.value)">
+        oninput="updateDepositPreview()">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Poster funds upfront</label>
+      <div style="display:flex;gap:1rem;">
+        <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;">
+          <input type="radio" name="funding-percent" value="100" checked onchange="updateDepositPreview()"> 100%
+        </label>
+        <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;">
+          <input type="radio" name="funding-percent" value="70" onchange="updateDepositPreview()"> 70% (remaining 30% due before final milestone)
+        </label>
+      </div>
     </div>
     <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:1rem;font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.5rem;">
       <div style="display:flex;justify-content:space-between;margin-bottom:0.4rem;">
-        <span>Poster Deposit (20%):</span>
+        <span>Poster Upfront Deposit:</span>
         <strong id="poster-dep" style="color:var(--accent);">0 GHS</strong>
       </div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:0.4rem;">
-        <span>Developer Deposit (20%):</span>
-        <strong id="dev-dep" style="color:var(--accent);">0 GHS</strong>
-      </div>
       <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:0.4rem;font-weight:700;color:var(--text-primary);">
-        <span>Total Escrow Security:</span>
-        <strong id="total-dep">0 GHS</strong>
+        <span>Developer Pays Upfront:</span>
+        <strong>0 GHS</strong>
       </div>
     </div>
     <div style="display:flex;gap:0.75rem;">
@@ -521,23 +501,9 @@ async function handleAcceptEscrow(escrowId) {
   else showToast('Failed to accept escrow.', 'error');
 }
 
-async function handleReleaseEscrow(escrowId) {
-  if (!confirm('Approve the delivered work? An AfriSolve administrator will be notified to release the developer\'s deposit.')) return;
-  const res = await fetch(`/api/problems/escrow/${escrowId}/release/`, {
-    method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
-  });
-  if (res.ok) location.reload();
-  else showToast('Failed to approve delivery.', 'error');
-}
-
-async function handleAdminReleaseEscrow(escrowId) {
-  if (!confirm('Release the developer\'s escrowed deposit via Paystack Transfer?')) return;
-  const res = await fetch(`/api/problems/escrow/${escrowId}/admin-release/`, {
-    method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
-  });
-  if (res.ok) { showToast('Escrow released!', 'success'); setTimeout(() => location.reload(), 1200); }
-  else { const d = await res.json(); showToast(d.error || 'Failed to release escrow.', 'error'); }
-}
+// Release now happens per-milestone (see the Milestones page) rather than a
+// single poster-signoff + admin-release step — handleReleaseEscrow and
+// handleAdminReleaseEscrow are gone.
 
 async function handleDisputeEscrow(escrowId) {
   const reason = prompt('Enter reason for dispute:');
@@ -562,7 +528,7 @@ async function handleAgreeEscrow(escrowId, checkbox) {
 }
 
 async function handleQuitEscrow(escrowId) {
-  const reason = prompt('Why are you quitting/cancelling this project? (Your 20% deposit may be forfeited to the other party.)');
+  const reason = prompt('Why are you quitting/cancelling this project? (The remaining escrow balance may be paid out or refunded to the other party.)');
   if (reason === null) return;
   const res = await fetch(`/api/problems/escrow/${escrowId}/quit/`, {
     method: 'PATCH',
@@ -575,35 +541,37 @@ async function handleQuitEscrow(escrowId) {
 }
 
 async function handleForfeitEscrow(escrowId) {
-  if (!confirm('Process the Paystack Transfer to forfeit this deposit to the remaining party?')) return;
+  if (!confirm('Process the Paystack Transfer of the remaining escrow balance?')) return;
   const res = await fetch(`/api/problems/escrow/${escrowId}/forfeit/`, {
     method: 'PATCH', headers: { 'X-CSRFToken': CSRF }, credentials: 'same-origin'
   });
-  if (res.ok) { showToast('Forfeiture transfer processed!', 'success'); setTimeout(() => location.reload(), 1200); }
+  if (res.ok) { showToast('Forfeiture/refund transfer processed!', 'success'); setTimeout(() => location.reload(), 1200); }
   else { const d = await res.json(); showToast(d.error || 'Failed to process forfeiture.', 'error'); }
 }
 
-function handlePaystackDeposit(isPoster, escrowId, amount) {
+// Item 4: only the poster ever pays — either the initial deposit (70%/100%)
+// or a top-up of the remaining balance. `txType` is 'deposit' or 'topup'.
+function handlePaystackPayment(txType, escrowId, amount) {
   if (typeof PaystackPop === 'undefined') {
     const s = document.createElement('script');
     s.src = 'https://js.paystack.co/v1/inline.js';
-    s.onload = () => openPaystack(isPoster, escrowId, amount);
+    s.onload = () => openPaystack(txType, escrowId, amount);
     document.body.appendChild(s);
   } else {
-    openPaystack(isPoster, escrowId, amount);
+    openPaystack(txType, escrowId, amount);
   }
 }
 
-function openPaystack(isPoster, escrowId, amount) {
-  const party = isPoster ? 'poster' : 'developer';
+function openPaystack(txType, escrowId, amount) {
   const handler = PaystackPop.setup({
     key: '{{ paystack_public_key }}',
     email: '{{ request.user.email }}',
     amount: Math.round(parseFloat(amount) * 100),
     currency: 'GHS',
-    // Structured so the Paystack webhook (NFR-06) can identify which escrow/party
-    // a charge.success event belongs to, since we don't call Initialize Transaction server-side.
-    ref: `escrow_${escrowId}_${party}_${Date.now()}_{{ request.user.id }}`,
+    // Structured so the Paystack webhook (NFR-06) can identify which escrow/
+    // transaction type a charge.success event belongs to, since we don't
+    // call Initialize Transaction server-side.
+    ref: `escrow_${escrowId}_${txType}_${Date.now()}_{{ request.user.id }}`,
     callback: async (response) => {
       const res = await fetch(`/api/problems/escrow/${escrowId}/verify/`, {
         method: 'PATCH',
@@ -611,7 +579,7 @@ function openPaystack(isPoster, escrowId, amount) {
         credentials: 'same-origin',
         body: JSON.stringify({ reference: response.reference }),
       });
-      if (res.ok) { showToast('Deposit verified!', 'success'); setTimeout(() => location.reload(), 1200); }
+      if (res.ok) { showToast('Payment verified!', 'success'); setTimeout(() => location.reload(), 1200); }
       else showToast('Verification failed. Contact admin.', 'error');
     },
     onClose: () => showToast('Payment cancelled.', 'info'),
@@ -627,11 +595,14 @@ function openProposeModal() {
 function closeProposeModal() {
   document.getElementById('propose-modal').style.display = 'none';
 }
-function updateDepositPreview(val) {
-  const v = parseFloat(val) || 0;
-  document.getElementById('poster-dep').textContent = (v * 0.2).toLocaleString() + ' GHS';
-  document.getElementById('dev-dep').textContent = (v * 0.2).toLocaleString() + ' GHS';
-  document.getElementById('total-dep').textContent = (v * 0.4).toLocaleString() + ' GHS';
+function selectedFundingPercent() {
+  const checked = document.querySelector('input[name="funding-percent"]:checked');
+  return checked ? parseInt(checked.value, 10) : 100;
+}
+function updateDepositPreview() {
+  const v = parseFloat(document.getElementById('agreed-cost-input').value) || 0;
+  const pct = selectedFundingPercent();
+  document.getElementById('poster-dep').textContent = (v * pct / 100).toLocaleString() + ' GHS';
 }
 async function submitProposeEscrow() {
   const cost = document.getElementById('agreed-cost-input').value;
@@ -640,7 +611,7 @@ async function submitProposeEscrow() {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
     credentials: 'same-origin',
-    body: JSON.stringify({ agreed_cost: parseFloat(cost) }),
+    body: JSON.stringify({ agreed_cost: parseFloat(cost), funding_percent_choice: selectedFundingPercent() }),
   });
   if (res.ok) { closeProposeModal(); location.reload(); }
   else { const d = await res.json(); showToast(d.detail || 'Failed to propose escrow.', 'error'); }

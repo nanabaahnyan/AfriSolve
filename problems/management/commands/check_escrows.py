@@ -2,22 +2,22 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from datetime import timedelta
 from django.db import transaction
-from problems.models import EscrowAgreement, Message, Problem
+from problems.models import Escrow, Message
+from problems.escrow_engine import auto_release_remaining
 from notifications.utils import notify
 import logging
 
 logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
-    help = 'Scans for completed escrows that have exceeded the 7-day review period and automatically releases them.'
+    help = 'Scans funded escrows past the 7-day review period and auto-releases the remaining balance.'
 
     def handle(self, *args, **options):
         now = timezone.now()
         review_threshold = now - timedelta(days=7)
 
-        # Query active escrows that were completed (100% progress) more than 7 days ago
-        expired_escrows = EscrowAgreement.objects.filter(
-            status='fully_funded',
+        expired_escrows = Escrow.objects.filter(
+            status='funded',
             completed_at__lte=review_threshold
         )
 
@@ -31,38 +31,30 @@ class Command(BaseCommand):
             try:
                 with transaction.atomic():
                     problem = escrow.problem
-                    
-                    # 1. Update Escrow State
-                    escrow.status = 'completed'
-                    escrow.completed_at = now
-                    escrow.save()
+                    remaining = escrow.remaining_available()
 
-                    # 2. Update Problem State
-                    problem.status = 'completed'
-                    problem.save()
+                    ok, message = auto_release_remaining(escrow)
+                    if not ok:
+                        raise Exception(message)
 
-                    # 3. Create System Chat Message
                     Message.objects.create(
                         problem=problem,
-                        sender=problem.poster, # System messages are assigned to poster or poster proxy
-                        content=f"SYSTEM: The 7-day review period has expired without actions. The 40% security deposit ({escrow.poster_deposit + escrow.developer_deposit} GHS) has been automatically released to the developer."
+                        sender=problem.poster,
+                        content=f"SYSTEM: The 7-day review period has expired without action. The remaining escrow balance ({remaining} GHS) has been automatically released to the developer."
                     )
 
-                    # 4. Notify Developer
                     if problem.assigned_developer:
                         notify(
                             user=problem.assigned_developer,
-                            message=f"System Alert: The 7-day review clock for '{problem.title}' has expired. Your security deposit and project escrow has been auto-released."
+                            message=f"System Alert: The 7-day review clock for '{problem.title}' has expired. Your remaining escrow balance ({remaining} GHS) has been auto-released."
                         )
-
-                    # 5. Notify Poster
                     notify(
                         user=problem.poster,
                         message=f"System Alert: Escrow for '{problem.title}' was automatically released to the developer as the 7-day review period expired."
                     )
 
                     self.stdout.write(self.style.SUCCESS(f"Successfully auto-released escrow ID {escrow.id} for project '{problem.title}'"))
-            
+
             except Exception as e:
                 logger.error(f"Error auto-releasing escrow ID {escrow.id}: {e}")
                 self.stdout.write(self.style.ERROR(f"Failed to auto-release escrow ID {escrow.id}: {str(e)}"))

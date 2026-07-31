@@ -119,8 +119,8 @@
                 <tr>
                     <th>Project</th>
                     <th>Agreed Cost</th>
-                    <th>Poster Deposit</th>
-                    <th>Developer Deposit</th>
+                    <th>Funding</th>
+                    <th>Funded / Released</th>
                     <th>Status</th>
                     <th style="text-align: right;">Action</th>
                 </tr>
@@ -130,8 +130,8 @@
                 <tr>
                     <td>{{ escrow.problem.title }}</td>
                     <td>{{ escrow.agreed_cost|floatformat:0 }} GHS</td>
-                    <td>{{ escrow.poster_deposit|floatformat:0 }} GHS {% if escrow.poster_paid %}🟢{% else %}🟡{% endif %}</td>
-                    <td>{{ escrow.developer_deposit|floatformat:0 }} GHS {% if escrow.developer_paid %}🟢{% else %}🟡{% endif %}</td>
+                    <td>{{ escrow.funding_percent_choice }}% upfront</td>
+                    <td>{{ escrow.amount_funded|floatformat:0 }} GHS funded / {{ escrow.amount_released|floatformat:0 }} GHS released</td>
                     <td><span class="badge badge-assigned">{{ escrow.get_status_display }}</span>{% if escrow.forfeited_party %} <span class="badge" style="background:var(--danger-bg);color:var(--danger);">Forfeit: {{ escrow.forfeited_party }}</span>{% endif %}</td>
                     <td style="text-align: right;"><a href="{% url 'problems:chat' escrow.problem.id %}" style="font-weight: bold; color: var(--primary); text-decoration: none;">Manage →</a></td>
                 </tr>

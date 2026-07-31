@@ -25,25 +25,28 @@
   <h2>Cost & Escrow</h2>
   <table>
     <tr><td class="label">Agreed Total Project Cost</td><td>{{ escrow.agreed_cost }} GHS</td></tr>
-    <tr><td class="label">Poster Down Payment (20%)</td><td>{{ escrow.poster_deposit }} GHS</td></tr>
-    <tr><td class="label">Developer Down Payment (20%)</td><td>{{ escrow.developer_deposit }} GHS</td></tr>
-    <tr><td class="label">Platform Escrow Management Fee</td><td>{{ escrow.platform_fee_percent }}% of each deposit</td></tr>
+    <tr><td class="label">Poster Upfront Deposit ({{ escrow.funding_percent_choice }}%)</td><td>{{ escrow.full_deposit_amount }} GHS</td></tr>
+    <tr><td class="label">Developer Upfront Deposit</td><td>None — the developer pays nothing upfront</td></tr>
+    <tr><td class="label">Platform Escrow Management Fee</td><td>{{ escrow.platform_fee_percent }}% of each released amount</td></tr>
   </table>
 
-  <h2>Timeline & Deliverables</h2>
+  <h2>Milestones & Release</h2>
   <p>
-    Progress is tracked through five milestones: 0% (Accepted), 30% (Planning/Design),
-    50% (Development), 80% (Testing/Review), and 100% (Delivered). Each update includes a
-    developer note and optional supporting file. At 100%, the poster reviews the deliverables
-    and confirms sign-off before the escrow is released.
+    Funds release progressively as each project milestone is confirmed by the poster or an
+    administrator, in proportion to that milestone's weight — never more than what has actually
+    been deposited into escrow.
+    {% if escrow.funding_percent_choice == 70 %}
+    Since only 70% of the total cost was funded upfront, the poster must pay the remaining 30%
+    before the final milestone(s) can be released.
+    {% endif %}
   </p>
 
   <h2>Forfeiture Terms</h2>
   <p>
-    If the developer quits or abandons the project, their 20% security deposit is transferred
-    to the poster. If the poster quits or cancels the project, their 20% security deposit is
-    transferred to the developer. All forfeiture transfers are manually initiated by an
-    AfriSolve Hub administrator via the Paystack Transfer API after review.
+    If the developer quits or abandons the project, the remaining un-released escrow balance is
+    refunded to the poster. If the poster quits or cancels the project, the remaining un-released
+    escrow balance is paid out to the developer. All forfeiture/refund transfers are manually
+    initiated by an AfriSolve Hub administrator via the Paystack Transfer API after review.
   </p>
 
   <p class="footer">

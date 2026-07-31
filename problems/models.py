@@ -109,28 +109,38 @@ class Message(models.Model):
         return f"{self.sender.username} → {self.problem.title}: {self.content[:40]}"
 
 
-class EscrowAgreement(models.Model):
+class Escrow(models.Model):
+    """Item 4: replaces the old 20%/20% split-deposit EscrowAgreement.
+
+    The poster funds 70% or 100% of agreed_cost upfront; the developer pays
+    nothing. Money is released progressively as Milestones are confirmed
+    (see Milestone/EscrowTransaction and problems.escrow_engine), never more
+    than what's actually in amount_funded. amount_funded/amount_released are
+    cached running totals — EscrowTransaction rows are the source of truth
+    for the full payment history.
+    """
     STATUS_CHOICES = (
         ('proposed', 'Proposed'),
         ('agreed', 'Agreed & Unfunded'),
-        ('partially_funded', 'Partially Funded'),
-        ('fully_funded', 'Fully Funded / Active'),
-        ('pending_release', 'Pending Admin Release'),
-        ('completed', 'Completed & Released'),
+        ('funded', 'Funded — Releasing by Milestone'),
+        ('awaiting_topup', 'Awaiting Remaining Balance'),
+        ('completed', 'Completed & Fully Released'),
         ('disputed', 'Disputed'),
         ('forfeited_by_developer', 'Forfeited by Developer'),
         ('forfeited_by_poster', 'Forfeited by Poster'),
         ('cancelled', 'Cancelled'),
     )
+    FUNDING_PERCENT_CHOICES = ((70, '70% upfront'), (100, '100% upfront'))
 
-    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='escrow_agreements')
+    problem = models.OneToOneField(Problem, on_delete=models.CASCADE, related_name='escrow')
     agreed_cost = models.DecimalField(max_digits=12, decimal_places=2)
-    poster_deposit = models.DecimalField(max_digits=12, decimal_places=2)
-    developer_deposit = models.DecimalField(max_digits=12, decimal_places=2)
-    poster_paid = models.BooleanField(default=False)
-    developer_paid = models.BooleanField(default=False)
-    poster_tx_ref = models.CharField(max_length=100, blank=True, null=True, unique=True)
-    developer_tx_ref = models.CharField(max_length=100, blank=True, null=True, unique=True)
+    funding_percent_choice = models.IntegerField(choices=FUNDING_PERCENT_CHOICES, default=100)
+
+    # Cached running totals — always derived from summing EscrowTransaction
+    # rows of the corresponding type; never mutated by hand.
+    amount_funded = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    amount_released = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='proposed')
     proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='proposed_escrows')
     completed_at = models.DateTimeField(blank=True, null=True)
@@ -138,7 +148,8 @@ class EscrowAgreement(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     # FR-25: both parties must digitally agree to the PDF project agreement
-    # (cost, timeline, deliverables, forfeiture terms) before they may pay.
+    # before the poster may pay. "developer_agreed" now means the developer/
+    # team lead consented to the terms — not that they owe a deposit.
     poster_agreed = models.BooleanField(default=False)
     developer_agreed = models.BooleanField(default=False)
     poster_agreed_at = models.DateTimeField(blank=True, null=True)
@@ -148,42 +159,88 @@ class EscrowAgreement(models.Model):
     # so later changes to the site-wide default don't retroactively change it.
     platform_fee_percent = models.DecimalField(max_digits=4, decimal_places=2, default=0)
 
-    # FR-26/27/43: forfeiture bookkeeping for the party who quit/abandoned.
+    # FR-26/27/43: forfeiture/refund bookkeeping for whoever quit. Since only
+    # the poster funds escrow, "developer forfeits" now means their unreleased
+    # milestone earnings are refunded to the poster; "poster forfeits" means
+    # the remaining unreleased balance is paid out to the developer.
     forfeited_party = models.CharField(
         max_length=20, blank=True, null=True,
         choices=(('poster', 'Poster'), ('developer', 'Developer')),
     )
     forfeit_reason = models.TextField(blank=True, null=True)
-    forfeit_transfer_ref = models.CharField(max_length=100, blank=True, null=True)
-
-    # FR-32/33: poster sign-off is a separate step from the admin-mediated
-    # fund release — the poster flags delivery as accepted, then an admin
-    # actually triggers the Paystack Transfer of the developer's payout.
-    poster_signed_off_at = models.DateTimeField(blank=True, null=True)
-    dev_payout_transfer_ref = models.CharField(max_length=100, blank=True, null=True)
 
     def save(self, *args, **kwargs):
-        # Auto-calculate 20% deposits
-        if self.agreed_cost:
-            import decimal
-            # Convert float/int to decimal safely
-            agreed = decimal.Decimal(str(self.agreed_cost))
-            self.poster_deposit = agreed * decimal.Decimal('0.20')
-            self.developer_deposit = agreed * decimal.Decimal('0.20')
         if not self.platform_fee_percent:
-            self.platform_fee_percent = settings.ESCROW_PLATFORM_FEE_PERCENT
+            import decimal
+            # ESCROW_PLATFORM_FEE_PERCENT is a plain float from settings/env —
+            # convert via str() to avoid binary-float imprecision leaking into
+            # a DecimalField (item 4 requires Decimal throughout).
+            self.platform_fee_percent = decimal.Decimal(str(settings.ESCROW_PLATFORM_FEE_PERCENT))
         super().save(*args, **kwargs)
 
-    def fee_amount(self, deposit_amount):
-        import decimal
-        return (decimal.Decimal(str(deposit_amount)) * (self.platform_fee_percent / decimal.Decimal('100'))).quantize(decimal.Decimal('0.01'))
+    def remaining_available(self):
+        """Deposited but not yet released — the ceiling for any single release."""
+        return self.amount_funded - self.amount_released
 
-    def net_payout(self, deposit_amount):
+    def full_deposit_amount(self):
+        """The amount due for the *initial* deposit (70% or 100% of agreed_cost)."""
         import decimal
-        return decimal.Decimal(str(deposit_amount)) - self.fee_amount(deposit_amount)
+        return (decimal.Decimal(str(self.agreed_cost)) * decimal.Decimal(str(self.funding_percent_choice)) / decimal.Decimal('100')).quantize(
+            decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP
+        )
+
+    def topup_amount(self):
+        """What's left to reach 100% funding (0 if already fully funded)."""
+        import decimal
+        full = decimal.Decimal(str(self.agreed_cost)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+        remaining = full - self.amount_funded
+        return remaining if remaining > 0 else decimal.Decimal('0.00')
+
+    def fee_amount(self, amount):
+        import decimal
+        return (decimal.Decimal(str(amount)) * (self.platform_fee_percent / decimal.Decimal('100'))).quantize(
+            decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP
+        )
+
+    def net_payout(self, amount):
+        import decimal
+        return decimal.Decimal(str(amount)) - self.fee_amount(amount)
 
     def __str__(self):
         return f"Escrow for {self.problem.title} - {self.status} ({self.agreed_cost} GHS)"
+
+
+class EscrowTransaction(models.Model):
+    """Item 4's audit trail: every deposit, top-up, release, forfeit, and
+    refund is a row here — Escrow.amount_funded/amount_released are cached
+    sums of these, but this table is the reconstructable source of truth."""
+    TYPE_CHOICES = (
+        ('deposit', 'Initial Deposit'),
+        ('topup', 'Top-Up Deposit'),
+        ('release', 'Milestone Release'),
+        ('forfeit', 'Forfeiture Payout'),
+        ('refund', 'Refund'),
+    )
+    STATUS_CHOICES = (
+        ('pending', 'Pending'),
+        ('success', 'Success'),
+        ('failed', 'Failed'),
+    )
+
+    escrow = models.ForeignKey(Escrow, on_delete=models.CASCADE, related_name='transactions')
+    milestone = models.ForeignKey('Milestone', on_delete=models.SET_NULL, null=True, blank=True, related_name='escrow_transactions')
+    type = models.CharField(max_length=20, choices=TYPE_CHOICES)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    paystack_reference = models.CharField(max_length=100, blank=True, null=True, unique=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='success')
+    notes = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.get_type_display()} — {self.amount} GHS ({self.escrow.problem.title})"
 
 
 class Milestone(models.Model):

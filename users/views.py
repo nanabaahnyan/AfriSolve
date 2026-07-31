@@ -114,7 +114,7 @@ from teams.models import Team, TeamInvitation, TeamMembership
 
 def home_view(request):
     from django.db.models import Sum
-    from problems.models import Problem, EscrowAgreement
+    from problems.models import Problem, Escrow
 
     problems_posted = Problem.objects.count()
     problems_completed = Problem.objects.filter(status='completed').count()
@@ -123,15 +123,15 @@ def home_view(request):
         "problems_posted": problems_posted,
         "problems_completed": problems_completed,
         "developers": CustomUser.objects.filter(role='developer').count(),
-        "escrow_volume": EscrowAgreement.objects.exclude(status='cancelled').aggregate(
+        "escrow_volume": Escrow.objects.exclude(status='cancelled').aggregate(
             total=Sum('agreed_cost')
         )['total'] or 0,
     }
 
     # Real data for the hero's "workflow preview" cards — no placeholder content.
     latest_open_problem = Problem.objects.filter(status='open').order_by('-created_at').first()
-    funded_escrow_volume = EscrowAgreement.objects.filter(
-        status__in=['fully_funded', 'pending_release', 'completed']
+    funded_escrow_volume = Escrow.objects.filter(
+        status__in=['funded', 'awaiting_topup', 'completed']
     ).aggregate(total=Sum('agreed_cost'))['total'] or 0
     completion_rate = round((problems_completed / problems_posted) * 100) if problems_posted else 0
 
@@ -264,13 +264,13 @@ def dashboard_view(request):
     if is_admin:
         # Load admin metrics
         from django.db.models import Count, Sum
-        from problems.models import EscrowAgreement
+        from problems.models import Escrow
 
         pending_apps = Application.objects.filter(status='pending').order_by('-created_at')
         pending_verifications = CustomUser.objects.filter(verification_status='pending').order_by('date_joined')
 
         # FR-42: Escrow Management — all active (non-terminal) deposits.
-        active_escrows = EscrowAgreement.objects.exclude(
+        active_escrows = Escrow.objects.exclude(
             status__in=['completed', 'cancelled', 'forfeited_by_developer', 'forfeited_by_poster']
         ).select_related('problem').order_by('-created_at')
 
@@ -285,7 +285,7 @@ def dashboard_view(request):
         active_developers_count = CustomUser.objects.filter(
             role='developer', assigned_problems__status__in=['assigned', 'in_progress']
         ).distinct().count()
-        total_escrow_volume = EscrowAgreement.objects.exclude(status='cancelled').aggregate(
+        total_escrow_volume = Escrow.objects.exclude(status='cancelled').aggregate(
             total=Sum('agreed_cost')
         )['total'] or 0
 
