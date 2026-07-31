@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Manage Users — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Manage Users</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">{{ page_obj.paginator.count }} user{{ page_obj.paginator.count|pluralize }}</p>
+    </div>
+    <div style="display:flex;gap:0.75rem;">
+      <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+      <a href="{% url 'user_admin_create' %}" class="btn btn-primary">+ New User</a>
+    </div>
+  </div>
+
+  <form method="get" class="card" style="padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;">
+    <div class="form-group" style="margin:0;flex:1;min-width:180px;">
+      <label class="form-label">Search</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Username, name, email">
+    </div>
+    <div class="form-group" style="margin:0;min-width:160px;">
+      <label class="form-label">Role</label>
+      <select name="role" class="form-control">
+        <option value="">All roles</option>
+        {% for value, label in role_choices %}
+        <option value="{{ value }}" {% if role == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group" style="margin:0;min-width:160px;">
+      <label class="form-label">Verification</label>
+      <select name="verification" class="form-control">
+        <option value="">All</option>
+        {% for value, label in verification_choices %}
+        <option value="{{ value }}" {% if verification == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Joined from</label>
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-control">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Joined to</label>
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-control">
+    </div>
+    <button type="submit" class="btn btn-primary">Filter</button>
+    <a href="{% url 'user_admin_list' %}" class="btn btn-secondary">Clear</a>
+  </form>
+
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>User</th><th>Role</th><th>Verification</th><th>Status</th><th>Joined</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in page_obj %}
+          <tr>
+            <td><strong>@{{ u.username }}</strong><div style="font-size:0.8rem;color:var(--text-muted);">{{ u.email }}</div></td>
+            <td><span class="badge badge-open">{{ u.get_role_display }}</span></td>
+            <td>{{ u.get_verification_status_display }}</td>
+            <td>{% if u.is_active %}<span style="color:var(--success);">Active</span>{% else %}<span style="color:var(--danger);">Suspended</span>{% endif %}</td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ u.date_joined|date:"M d, Y" }}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <a href="{% url 'user_admin_update' u.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Edit</a>
+              <a href="{% url 'user_admin_delete' u.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No users match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div style="display:flex;justify-content:center;gap:0.5rem;margin-top:1.5rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" href="?page={{ page_obj.previous_page_number }}&q={{ q }}&role={{ role }}&verification={{ verification }}">← Prev</a>{% endif %}
+    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" href="?page={{ page_obj.next_page_number }}&q={{ q }}&role={{ role }}&verification={{ verification }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

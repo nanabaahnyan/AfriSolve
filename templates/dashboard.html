@@ -66,6 +66,18 @@
     </div>
 </div>
 
+{# item 1: admin CRUD entry points #}
+<div class="card" style="padding: 1.5rem 2rem; margin-top: 1.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+    <div>
+        <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Manage Users &amp; Problems</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Create, edit, or soft-delete accounts and posted problems.</p>
+    </div>
+    <div style="display:flex; gap:0.75rem;">
+        <a href="{% url 'user_admin_list' %}" class="btn btn-secondary">Manage Users</a>
+        <a href="{% url 'problems:problem_admin_list' %}" class="btn btn-secondary">Manage Problems</a>
+    </div>
+</div>
+
 {% if problems_by_region %}
 <div class="card" style="padding: 1.5rem 2rem; margin-top: 1.5rem;">
     <h3 style="font-size: 1.1rem; margin-bottom: 1rem;">Problems by Region</h3>

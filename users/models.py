@@ -19,6 +19,11 @@ class CustomUser(AbstractUser):
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='poster')
 
+    # Admin soft-delete (item 1). Distinct from `is_active`, which already
+    # means "user deactivated their own account" — conflating the two would
+    # let a self-deactivation look like an admin deletion and vice versa.
+    is_deleted = models.BooleanField(default=False)
+
     # Ghana Card number is encrypted at rest (FR-03/NFR-04). A separate
     # deterministic hash is kept for duplicate-number detection (FR-08) since
     # the encrypted value itself is non-deterministic and can't be indexed.

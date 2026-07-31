@@ -128,6 +128,76 @@ class ProfileForm(forms.ModelForm):
             'linkedin_url': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://linkedin.com/in/username'}),
         }
 
+class UserAdminCreateForm(forms.ModelForm):
+    """Admin-only: manually create a user account (item 1)."""
+    password = forms.CharField(
+        widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Set a password'})
+    )
+
+    class Meta:
+        model = CustomUser
+        fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active']
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'role': forms.Select(attrs={'class': 'form-control'}),
+            'is_active': forms.CheckboxInput(),
+        }
+
+    def clean_email(self):
+        email = self.cleaned_data.get("email", "").strip().lower()
+        if not EMAIL_PATTERN.match(email):
+            raise forms.ValidationError("Enter a valid email address, e.g. name@gmail.com.")
+        return email
+
+    def clean_password(self):
+        password = self.cleaned_data.get("password", "")
+        if not PASSWORD_COMPLEXITY_PATTERN.match(password):
+            raise forms.ValidationError(
+                "Password must be at least 8 characters and include an uppercase letter, "
+                "a lowercase letter, a number, and a special character."
+            )
+        return password
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.set_password(self.cleaned_data["password"])
+        user.is_staff = (user.role == "admin")
+        if commit:
+            user.save()
+        return user
+
+
+class UserAdminUpdateForm(forms.ModelForm):
+    """Admin-only: edit profile fields, role, active/suspended status (item 1)."""
+    class Meta:
+        model = CustomUser
+        fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active']
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'role': forms.Select(attrs={'class': 'form-control'}),
+            'is_active': forms.CheckboxInput(),
+        }
+
+    def clean_email(self):
+        email = self.cleaned_data.get("email", "").strip().lower()
+        if not EMAIL_PATTERN.match(email):
+            raise forms.ValidationError("Enter a valid email address, e.g. name@gmail.com.")
+        return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.is_staff = (user.role == "admin")
+        if commit:
+            user.save()
+        return user
+
+
 class SettingsForm(forms.ModelForm):
     class Meta:
         model = CustomUser
