@@ -4,12 +4,16 @@ Soft-delete only; blocked outright for a problem with an active/in-progress
 team attached (status == 'assigned') unless the admin explicitly confirms.
 """
 
+from decimal import Decimal
+
 from django.contrib import messages
+from django.db.models import Sum
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
+from django.views.decorators.http import require_POST
 
 from AfriSolve.mixins import admin_required
-from .models import Problem
+from .models import Problem, Milestone
 from .forms import ProblemAdminForm, CATEGORY_CHOICES
 
 
@@ -103,3 +107,75 @@ def problem_admin_delete_view(request, pk):
     return render(request, "problems/admin_delete_confirm.html", {
         "target": target, "is_active_project": is_active_project,
     })
+
+
+# ──────────────────────────────────────────────
+# Milestone definition + GitHub sync status (item 3)
+# ──────────────────────────────────────────────
+
+@admin_required
+def problem_milestones_admin_view(request, pk):
+    """Define the weighted milestone set for a problem. Percentages must sum
+    to 100 across all of a problem's milestones."""
+    problem = get_object_or_404(Problem, pk=pk, is_deleted=False)
+
+    if request.method == "POST":
+        if request.POST.get('action') == 'delete':
+            Milestone.objects.filter(pk=request.POST.get('milestone_id'), problem=problem).delete()
+            messages.success(request, "Milestone removed.")
+            return redirect("problems:problem_milestones_admin", pk=pk)
+
+        title = request.POST.get('title', '').strip()
+        weight_raw = request.POST.get('percentage_weight', '').strip()
+        try:
+            weight = Decimal(weight_raw)
+        except Exception:
+            weight = None
+
+        if not title or weight is None or weight <= 0:
+            messages.error(request, "Enter a title and a positive percentage weight.")
+        else:
+            existing_total = problem.milestones.exclude(pk=request.POST.get('milestone_id') or None).aggregate(
+                total=Sum('percentage_weight')
+            )['total'] or Decimal('0')
+            if existing_total + weight > Decimal('100'):
+                messages.error(
+                    request,
+                    f"Milestone weights can't exceed 100% total (already at {existing_total}%, "
+                    f"adding {weight}% would be {existing_total + weight}%).",
+                )
+            else:
+                order = problem.milestones.count()
+                Milestone.objects.create(problem=problem, title=title, percentage_weight=weight, order=order)
+                messages.success(request, f"Milestone '{title}' added.")
+        return redirect("problems:problem_milestones_admin", pk=pk)
+
+    milestones = problem.milestones.all()
+    total_weight = milestones.aggregate(total=Sum('percentage_weight'))['total'] or Decimal('0')
+    return render(request, "problems/admin_milestones.html", {
+        "problem": problem, "milestones": milestones, "total_weight": total_weight,
+    })
+
+
+@admin_required
+def github_sync_status_view(request):
+    """Admin-facing view of every milestone's GitHub sync state, with a
+    manual retry for failed/pending ones."""
+    milestones = Milestone.objects.exclude(github_sync_status='not_synced').select_related('problem').order_by('-confirmed_at')
+    return render(request, "problems/github_sync_status.html", {"milestones": milestones})
+
+
+@admin_required
+@require_POST
+def github_sync_retry_view(request, milestone_id):
+    milestone = get_object_or_404(Milestone, pk=milestone_id)
+    try:
+        from .tasks import sync_milestone_github_task
+        sync_milestone_github_task.delay(milestone.id)
+        messages.success(request, f"Re-queued GitHub sync for milestone '{milestone.title}'.")
+    except Exception as exc:
+        milestone.github_sync_status = 'failed'
+        milestone.github_sync_error = f"Could not queue sync task: {exc}"
+        milestone.save(update_fields=['github_sync_status', 'github_sync_error'])
+        messages.error(request, f"Could not queue sync task: {exc}")
+    return redirect("problems:github_sync_status")

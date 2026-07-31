@@ -1,5 +1,12 @@
+from django.core.validators import RegexValidator
 from django.db import models
 from django.conf import settings
+
+GITHUB_REPO_URL_VALIDATOR = RegexValidator(
+    regex=r'^https://github\.com/[\w.\-]+/[\w.\-]+/?$',
+    message="Enter a valid GitHub repository URL, e.g. https://github.com/owner/repo",
+)
+
 
 class Problem(models.Model):
     STATUS_CHOICES = (
@@ -16,6 +23,11 @@ class Problem(models.Model):
     budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
     is_deleted = models.BooleanField(default=False)
+
+    # Item 3: required before a milestone can be submitted for this project.
+    github_repo_url = models.CharField(
+        max_length=500, blank=True, null=True, validators=[GITHUB_REPO_URL_VALIDATOR]
+    )
     poster = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='posted_problems')
     assigned_developer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_problems')
     started_at = models.DateTimeField(blank=True, null=True)
@@ -172,4 +184,53 @@ class EscrowAgreement(models.Model):
 
     def __str__(self):
         return f"Escrow for {self.problem.title} - {self.status} ({self.agreed_cost} GHS)"
+
+
+class Milestone(models.Model):
+    """Item 3/4: a weighted checkpoint on a project. Submitting one requires
+    a GitHub repo link on the Problem; confirming one (poster/admin) triggers
+    both the GitHub fork-sync (item 3) and, once item 4 lands, the
+    proportional escrow release. Distinct from ProgressUpdate, which remains
+    the developer's free-form percentage/notes log."""
+
+    STATUS_CHOICES = (
+        ('pending', 'Pending'),
+        ('submitted', 'Submitted for Review'),
+        ('confirmed', 'Confirmed'),
+        ('awaiting_topup', 'Awaiting Remaining Balance'),
+    )
+    GITHUB_SYNC_STATUS_CHOICES = (
+        ('not_synced', 'Not Synced'),
+        ('pending', 'Pending'),
+        ('synced', 'Synced'),
+        ('failed', 'Failed'),
+    )
+
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='milestones')
+    title = models.CharField(max_length=255)
+    order = models.PositiveIntegerField(default=0)
+    percentage_weight = models.DecimalField(max_digits=5, decimal_places=2)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+
+    note = models.TextField(blank=True, null=True)
+    attachment = models.FileField(upload_to='milestone_attachments/', blank=True, null=True)
+    submitted_at = models.DateTimeField(blank=True, null=True)
+    confirmed_at = models.DateTimeField(blank=True, null=True)
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='confirmed_milestones',
+    )
+
+    # Item 3: GitHub sync bookkeeping, populated by the Celery task triggered
+    # on confirmation.
+    github_sync_status = models.CharField(max_length=20, choices=GITHUB_SYNC_STATUS_CHOICES, default='not_synced')
+    github_fork_url = models.CharField(max_length=500, blank=True, null=True)
+    github_synced_at = models.DateTimeField(blank=True, null=True)
+    github_sync_error = models.TextField(blank=True, null=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return f"{self.problem.title} — {self.title} ({self.percentage_weight}%) [{self.status}]"
 

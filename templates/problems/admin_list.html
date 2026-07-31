@@ -71,6 +71,7 @@
             <td><span class="badge badge-open">{{ p.get_status_display }}</span></td>
             <td style="color:var(--text-muted);font-size:0.85rem;">{{ p.created_at|date:"M d, Y" }}</td>
             <td style="text-align:right;white-space:nowrap;">
+              <a href="{% url 'problems:problem_milestones_admin' p.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Milestones</a>
               <a href="{% url 'problems:problem_admin_update' p.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Edit</a>
               <a href="{% url 'problems:problem_admin_delete' p.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
             </td>

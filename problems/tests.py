@@ -1,9 +1,12 @@
-from django.test import TestCase
+from unittest.mock import patch
+
+from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from datetime import timedelta
 from django.core.management import call_command
-from problems.models import Problem, EscrowAgreement, Message, ProgressUpdate
+from problems.models import Problem, EscrowAgreement, Message, ProgressUpdate, Milestone
+from problems.github_sync import parse_owner_repo, GitHubSyncError
 from notifications.models import Notification
 import decimal
 
@@ -115,3 +118,73 @@ class EscrowSystemTestCase(TestCase):
         dev_notif = Notification.objects.filter(user=self.developer).first()
         self.assertIsNotNone(dev_notif)
         self.assertIn("auto-released", dev_notif.message)
+
+
+class MilestoneGitHubSyncTestCase(TestCase):
+    def setUp(self):
+        self.poster = User.objects.create_user(username='ms_poster', password='pass123!', role='poster')
+        self.developer = User.objects.create_user(username='ms_dev', password='pass123!', role='developer')
+        self.problem = Problem.objects.create(
+            title='Milestone Project', category='Other', description='d',
+            poster=self.poster, assigned_developer=self.developer, status='assigned',
+        )
+        self.milestone = Milestone.objects.create(
+            problem=self.problem, title='Phase 1', percentage_weight=decimal.Decimal('50.00'),
+        )
+
+    def test_repo_url_format_validation(self):
+        owner, repo = parse_owner_repo('https://github.com/nanabaahnyan/AfriSolve')
+        self.assertEqual((owner, repo), ('nanabaahnyan', 'AfriSolve'))
+        with self.assertRaises(GitHubSyncError):
+            parse_owner_repo('not-a-url')
+        with self.assertRaises(GitHubSyncError):
+            parse_owner_repo('https://gitlab.com/owner/repo')
+
+    def test_submit_requires_github_repo_url(self):
+        c = Client()
+        c.login(username='ms_dev', password='pass123!')
+        response = c.post(f'/problems/{self.problem.pk}/milestones/submit/', {
+            'milestone_id': self.milestone.id, 'note': 'done',
+        })
+        self.milestone.refresh_from_db()
+        self.assertEqual(self.milestone.status, 'pending')  # rejected, no repo url given
+        self.assertEqual(response.status_code, 302)
+
+        response = c.post(f'/problems/{self.problem.pk}/milestones/submit/', {
+            'milestone_id': self.milestone.id, 'note': 'done',
+            'github_repo_url': 'https://github.com/nanabaahnyan/AfriSolve',
+        })
+        self.milestone.refresh_from_db()
+        self.problem.refresh_from_db()
+        self.assertEqual(self.milestone.status, 'submitted')
+        self.assertEqual(self.problem.github_repo_url, 'https://github.com/nanabaahnyan/AfriSolve')
+
+    def test_confirm_succeeds_even_if_github_sync_fails(self):
+        self.problem.github_repo_url = 'https://github.com/nanabaahnyan/AfriSolve'
+        self.problem.save()
+        self.milestone.status = 'submitted'
+        self.milestone.save()
+
+        c = Client()
+        c.login(username='ms_poster', password='pass123!')
+        with patch('problems.tasks.sync_milestone_github_task.delay', side_effect=RuntimeError("no broker")):
+            response = c.post(f'/problems/{self.problem.pk}/milestones/confirm/', {
+                'milestone_id': self.milestone.id,
+            })
+        self.assertEqual(response.status_code, 302)  # confirm itself succeeds
+        self.milestone.refresh_from_db()
+        self.assertEqual(self.milestone.status, 'confirmed')
+        self.assertEqual(self.milestone.github_sync_status, 'failed')
+
+    def test_admin_retry_requeues_sync(self):
+        self.milestone.github_sync_status = 'failed'
+        self.milestone.github_sync_error = 'boom'
+        self.milestone.save()
+
+        admin = User.objects.create_user(username='ms_admin', password='pass123!', role='admin', is_staff=True)
+        c = Client()
+        c.login(username='ms_admin', password='pass123!')
+        with patch('problems.tasks.sync_milestone_github_task.delay') as mock_delay:
+            response = c.post(f'/problems/admin/github-sync/{self.milestone.id}/retry/')
+        mock_delay.assert_called_once_with(self.milestone.id)
+        self.assertEqual(response.status_code, 302)

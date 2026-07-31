@@ -1103,3 +1103,124 @@ def progress_create_view(request, pk=None):
             return JsonResponse({'error': str(e)}, status=400)
         django_messages.error(request, f"Error updating progress: {str(e)}")
         return redirect('dashboard')
+
+
+# ──────────────────────────────────────────────
+# Milestones (item 3: GitHub sync, item 4: escrow release)
+# ──────────────────────────────────────────────
+from .models import Milestone
+from django.core.exceptions import ValidationError as _DjangoValidationError
+
+
+@login_required
+def milestones_view(request, pk):
+    problem = get_object_or_404(Problem, pk=pk)
+    if not is_authorized_for_chat(problem, request.user):
+        return render(request, 'problems/chat_denied.html', {'problem': problem})
+
+    is_developer_side = (request.user == problem.assigned_developer) or (
+        get_problem_team(problem) and get_problem_team(problem).leader == request.user
+    )
+    is_confirmer = (request.user == problem.poster) or request.user.is_staff or request.user.role == 'admin'
+
+    return render(request, 'problems/milestones.html', {
+        'problem': problem,
+        'milestones': problem.milestones.all(),
+        'is_developer_side': is_developer_side,
+        'is_confirmer': is_confirmer,
+    })
+
+
+@login_required
+@require_POST
+def milestone_submit_view(request, pk):
+    """Developer marks a milestone 'submitted'. A valid GitHub repo URL is
+    required — either already set on the Problem, or provided in this
+    submission, per item 3."""
+    problem = get_object_or_404(Problem, pk=pk)
+    milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
+
+    team = get_problem_team(problem)
+    is_authorized_dev = (request.user == problem.assigned_developer) or (team and team.leader == request.user)
+    if not is_authorized_dev and not request.user.is_staff:
+        django_messages.error(request, "Only the assigned developer/team lead can submit a milestone.")
+        return redirect('problems:milestones', pk=pk)
+
+    repo_url = request.POST.get('github_repo_url', '').strip() or problem.github_repo_url
+    if not repo_url:
+        django_messages.error(request, "A GitHub repository URL is required before submitting a milestone.")
+        return redirect('problems:milestones', pk=pk)
+
+    problem.github_repo_url = repo_url
+    try:
+        problem.full_clean(validate_unique=False)
+    except _DjangoValidationError:
+        django_messages.error(request, "Enter a valid GitHub repository URL, e.g. https://github.com/owner/repo")
+        return redirect('problems:milestones', pk=pk)
+    problem.save(update_fields=['github_repo_url'])
+
+    milestone.note = request.POST.get('note', '')
+    if request.FILES.get('attachment'):
+        milestone.attachment = request.FILES['attachment']
+    milestone.status = 'submitted'
+    from django.utils import timezone as _tz
+    milestone.submitted_at = _tz.now()
+    milestone.save()
+
+    from notifications.utils import notify
+    notify(
+        problem.poster,
+        f"📍 Milestone '{milestone.title}' on '{problem.title}' was submitted for your review.",
+        subject=f"AfriSolve Hub: Milestone submitted on '{problem.title}'",
+    )
+    django_messages.success(request, f"Milestone '{milestone.title}' submitted for review.")
+    return redirect('problems:milestones', pk=pk)
+
+
+@login_required
+@require_POST
+def milestone_confirm_view(request, pk):
+    """Poster or admin confirms a submitted milestone. Triggers the item 3
+    GitHub sync task; item 4 hooks escrow release into this same action."""
+    problem = get_object_or_404(Problem, pk=pk)
+    milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
+
+    if request.user != problem.poster and not request.user.is_staff and request.user.role != 'admin':
+        django_messages.error(request, "Only the project poster or an admin can confirm a milestone.")
+        return redirect('problems:milestones', pk=pk)
+
+    if milestone.status != 'submitted':
+        django_messages.error(request, "Only a submitted milestone can be confirmed.")
+        return redirect('problems:milestones', pk=pk)
+
+    from django.utils import timezone as _tz
+    milestone.status = 'confirmed'
+    milestone.confirmed_at = _tz.now()
+    milestone.confirmed_by = request.user
+    milestone.save()
+
+    # The milestone confirmation itself must always succeed even if the
+    # GitHub sync can't even be *enqueued* (no Celery worker/broker running
+    # locally) — not just if the GitHub API call inside the task later fails.
+    try:
+        from .tasks import sync_milestone_github_task
+        sync_milestone_github_task.delay(milestone.id)
+        sync_message = "GitHub sync started."
+    except Exception as exc:
+        milestone.github_sync_status = 'failed'
+        milestone.github_sync_error = f"Could not queue sync task: {exc}"
+        milestone.save(update_fields=['github_sync_status', 'github_sync_error'])
+        import logging
+        logging.getLogger(__name__).warning("Could not enqueue GitHub sync for milestone %s: %s", milestone.id, exc)
+        sync_message = "GitHub sync could not be started (see admin GitHub Sync Status to retry)."
+
+    from notifications.utils import notify
+    recipient = problem.assigned_developer
+    if recipient:
+        notify(
+            recipient,
+            f"✅ Your milestone '{milestone.title}' on '{problem.title}' was confirmed.",
+            subject=f"AfriSolve Hub: Milestone confirmed on '{problem.title}'",
+        )
+    django_messages.success(request, f"Milestone '{milestone.title}' confirmed. {sync_message}")
+    return redirect('problems:milestones', pk=pk)

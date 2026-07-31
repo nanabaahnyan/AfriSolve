@@ -72,9 +72,10 @@
         <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Manage Users &amp; Problems</h3>
         <p style="color: var(--text-muted); font-size: 0.85rem;">Create, edit, or soft-delete accounts and posted problems.</p>
     </div>
-    <div style="display:flex; gap:0.75rem;">
+    <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
         <a href="{% url 'user_admin_list' %}" class="btn btn-secondary">Manage Users</a>
         <a href="{% url 'problems:problem_admin_list' %}" class="btn btn-secondary">Manage Problems</a>
+        <a href="{% url 'problems:github_sync_status' %}" class="btn btn-secondary">GitHub Sync Status</a>
     </div>
 </div>
 

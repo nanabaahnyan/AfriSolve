@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}GitHub Sync Status — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">GitHub Sync Status</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">Repo forks triggered by confirmed milestones.</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+  </div>
+
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr><th>Project</th><th>Milestone</th><th>Repo</th><th>Status</th><th>Synced</th><th style="text-align:right;">Action</th></tr>
+        </thead>
+        <tbody>
+          {% for m in milestones %}
+          <tr>
+            <td>{{ m.problem.title }}</td>
+            <td>{{ m.title }}</td>
+            <td>{% if m.problem.github_repo_url %}<a href="{{ m.problem.github_repo_url }}" target="_blank" rel="noopener" style="color:var(--primary);font-size:0.85rem;">{{ m.problem.github_repo_url }}</a>{% else %}—{% endif %}</td>
+            <td>
+              <span class="badge {% if m.github_sync_status == 'synced' %}badge-completed{% elif m.github_sync_status == 'failed' %}badge-warning{% else %}badge-open{% endif %}">
+                {{ m.get_github_sync_status_display }}
+              </span>
+              {% if m.github_sync_status == 'failed' and m.github_sync_error %}
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem;">{{ m.github_sync_error }}</div>
+              {% endif %}
+            </td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ m.github_synced_at|date:"M d, Y H:i"|default:"—" }}</td>
+            <td style="text-align:right;">
+              {% if m.github_sync_status == 'failed' or m.github_sync_status == 'pending' %}
+              <form method="POST" action="{% url 'problems:github_sync_retry' m.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Retry Sync</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No milestones have been confirmed yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

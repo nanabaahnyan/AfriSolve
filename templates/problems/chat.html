@@ -94,6 +94,10 @@
         Back to Project
       </a>
       <div style="display:flex;align-items:center;gap:1.5rem;">
+        <a href="{% url 'problems:milestones' problem.pk %}"
+          style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);text-decoration:none;background:var(--bg-secondary);border:1px solid var(--border);padding:0.4rem 0.8rem;border-radius:8px;">
+          Milestones
+        </a>
         <div style="display:flex;align-items:center;gap:0.5rem;">
           <div style="width:10px;height:10px;background:var(--success);border-radius:50%;animation:pulse 2s infinite;"></div>
           <span style="font-size:0.8rem;font-weight:800;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-primary);">Live Chat</span>
