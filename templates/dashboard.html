@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Dashboard - AfriSolve Hub{% endblock %}
 
@@ -76,6 +77,65 @@
         <a href="{% url 'user_admin_list' %}" class="btn btn-secondary">Manage Users</a>
         <a href="{% url 'problems:problem_admin_list' %}" class="btn btn-secondary">Manage Problems</a>
         <a href="{% url 'problems:github_sync_status' %}" class="btn btn-secondary">GitHub Sync Status</a>
+    </div>
+</div>
+
+{# item 7: real-time analytics #}
+<div id="analytics-section" style="margin-top: 1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:1rem;">
+        <h3 style="font-size: 1.2rem;">Analytics</h3>
+        <select id="analytics-range" class="form-control" style="width:auto;">
+            <option value="7d">Last 7 days</option>
+            <option value="30d" selected>Last 30 days</option>
+            <option value="90d">Last 90 days</option>
+            <option value="all">All time</option>
+        </select>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div style="font-size: 2rem;"><i data-lucide="users" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-total-users">—</div>
+            <div class="stat-label">Total Users</div>
+        </div>
+        <div class="stat-card">
+            <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-total-problems">—</div>
+            <div class="stat-label">Total Problems</div>
+        </div>
+        <div class="stat-card">
+            <div style="font-size: 2rem;"><i data-lucide="users-round" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-total-teams">—</div>
+            <div class="stat-label">Total Teams</div>
+        </div>
+        <div class="stat-card">
+            <div style="font-size: 2rem;"><i data-lucide="banknote" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
+            <div class="stat-value" id="analytics-active-escrows">—</div>
+            <div class="stat-label">Active Escrows</div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2" style="gap:1.5rem; margin-top:1.5rem;">
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">User Growth</h4>
+            <div style="height:260px;"><canvas id="chart-user-growth"></canvas></div>
+        </div>
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Problems Posted vs Resolved</h4>
+            <div style="height:260px;"><canvas id="chart-problems"></canvas></div>
+        </div>
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Escrow Volume (GHS)</h4>
+            <div style="height:260px;"><canvas id="chart-escrow"></canvas></div>
+        </div>
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Team Formation</h4>
+            <div style="height:260px;"><canvas id="chart-teams"></canvas></div>
+        </div>
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Verification Status</h4>
+            <div style="height:260px;"><canvas id="chart-verification"></canvas></div>
+        </div>
     </div>
 </div>
 
@@ -500,6 +560,12 @@
     </div>
 </div>
 {% endif %}
+{% endif %}
+
+{% if is_admin %}
+<!-- Item 7: analytics charts (self-hosted Chart.js, no CDN dependency) -->
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/dashboard-charts.js' %}"></script>
 {% endif %}
 
 <!-- JS Functions -->

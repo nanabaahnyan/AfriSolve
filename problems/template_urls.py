@@ -14,6 +14,7 @@ from .admin_views import (
     github_sync_status_view,
     github_sync_retry_view,
 )
+from .analytics_views import dashboard_analytics_view
 
 app_name = 'problems'
 
@@ -30,6 +31,7 @@ urlpatterns = [
     path('admin/<int:pk>/milestones/', problem_milestones_admin_view, name='problem_milestones_admin'),
     path('admin/github-sync/', github_sync_status_view, name='github_sync_status'),
     path('admin/github-sync/<int:milestone_id>/retry/', github_sync_retry_view, name='github_sync_retry'),
+    path('admin/analytics/', dashboard_analytics_view, name='dashboard_analytics'),
 
     path('<int:pk>/', problem_detail_view, name='detail'),
     path('<int:pk>/chat/', problem_chat_view, name='chat'),
