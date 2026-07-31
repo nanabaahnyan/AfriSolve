@@ -21,29 +21,42 @@ EMAIL_VERIFY_MAX_AGE = 24 * 60 * 60  # 24 hours
 
 
 def send_verification_email(user, request):
-    """Sends the verification link directly via send_mail rather than the
-    notify() helper — notify() skips email when the user has
-    email_notifications=False, but verification is not an optional
-    notification the user can opt out of and still expect to verify."""
+    """Sends the verification link as a branded HTML email (with a plain-text
+    fallback for clients that don't render HTML) rather than the notify()
+    helper — notify() skips email when the user has email_notifications=False,
+    but verification is not an optional notification the user can opt out of
+    and still expect to verify."""
     from django.conf import settings
-    from django.core.mail import send_mail
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
     from AfriSolve.signing_utils import make_token
     from notifications.models import Notification
 
     token = make_token({'user_id': user.id}, salt=EMAIL_VERIFY_SALT)
     verify_url = request.build_absolute_uri(f"/users/verify-email/{token}/")
-    message = (
+
+    plain_message = (
         f"Welcome to AfriSolve Hub! Confirm your email address to unlock posting, "
         f"applying, and joining teams: {verify_url}\n\nThis link expires in 24 hours."
     )
-    Notification.objects.create(user=user, message=f"Confirm your email: {verify_url}")
-    send_mail(
-        subject="AfriSolve Hub: Confirm your email address",
-        message=message,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=True,
+    html_message = render_to_string("emails/verify_email.html", {
+        "username": user.username,
+        "email": user.email,
+        "verify_url": verify_url,
+    })
+
+    Notification.objects.create(
+        user=user,
+        message="A verification link was sent to your email — check your inbox to confirm your address.",
     )
+    email = EmailMultiAlternatives(
+        subject="AfriSolve Hub: Confirm your email address",
+        body=plain_message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[user.email],
+    )
+    email.attach_alternative(html_message, "text/html")
+    email.send(fail_silently=True)
 
 class RegisterView(generics.CreateAPIView):
     """Item 6: no identity verification blocks registration anymore — the
