@@ -7,9 +7,11 @@ team attached (status == 'assigned') unless the admin explicitly confirms.
 from decimal import Decimal
 
 from django.contrib import messages
-from django.db.models import Sum
+from django.db.models import Sum, Q
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
+from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
 from AfriSolve.mixins import admin_required
@@ -21,21 +23,23 @@ from .forms import ProblemAdminForm, CATEGORY_CHOICES
 def problem_admin_list_view(request):
     problems = Problem.objects.filter(is_deleted=False).select_related('poster').order_by('-created_at')
 
+    # A single search box covers title, poster username, and location —
+    # separate text filters for each used to crowd the filter bar out of
+    # room, and all three are just as easily reached by one broad search.
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
     category = request.GET.get('category', '')
-    poster = request.GET.get('poster', '').strip()
     date_from = request.GET.get('date_from', '')
     date_to = request.GET.get('date_to', '')
 
     if q:
-        problems = problems.filter(title__icontains=q)
+        problems = problems.filter(
+            Q(title__icontains=q) | Q(poster__username__icontains=q) | Q(location__icontains=q)
+        )
     if status in dict(Problem.STATUS_CHOICES):
         problems = problems.filter(status=status)
     if category:
         problems = problems.filter(category=category)
-    if poster:
-        problems = problems.filter(poster__username__icontains=poster)
     if date_from:
         problems = problems.filter(created_at__date__gte=date_from)
     if date_to:
@@ -44,13 +48,19 @@ def problem_admin_list_view(request):
     paginator = Paginator(problems, 25)
     page_obj = paginator.get_page(request.GET.get('page'))
 
-    return render(request, "problems/admin_list.html", {
+    context = {
         "page_obj": page_obj,
         "status_choices": Problem.STATUS_CHOICES,
         "category_choices": CATEGORY_CHOICES,
-        "q": q, "status": status, "category": category, "poster": poster,
+        "q": q, "status": status, "category": category,
         "date_from": date_from, "date_to": date_to,
-    })
+    }
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
+        html = render_to_string("problems/_admin_list_results.html", context, request=request)
+        return JsonResponse({"html": html})
+
+    return render(request, "problems/admin_list.html", context)
 
 
 @admin_required

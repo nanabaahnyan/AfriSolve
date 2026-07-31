@@ -73,43 +73,31 @@
             options: chartOptions(p, { beginAtZero: true }),
         });
 
+        // Funded vs Released are both GHS amounts (comparable units) — a bar
+        // chart shows a real zero state (empty axes) instead of a doughnut
+        // that renders nothing but its legend when every slice is 0. The
+        // top-up count is a different unit (a count, not money) so it's
+        // surfaced as text next to the chart title instead of being mixed
+        // into the same dataset.
         charts.escrow = new Chart(document.getElementById('chart-escrow'), {
-            type: 'doughnut',
-            data: {
-                labels: ['Funded', 'Released', 'Awaiting Top-Up (count)'],
-                datasets: [{
-                    data: [data.escrow_volume.funded, data.escrow_volume.released, data.escrow_volume.pending_topup_count],
-                    backgroundColor: [p.info, p.success, p.warning],
-                    borderColor: cssVar('--card-bg') || '#fff',
-                    borderWidth: 2,
-                }],
-            },
-            options: { plugins: { legend: { position: 'bottom', labels: { color: p.text } } }, maintainAspectRatio: false },
-        });
-
-        const teams = formatSeries(data.team_formation);
-        charts.teams = new Chart(document.getElementById('chart-teams'), {
             type: 'bar',
             data: {
-                labels: teams.labels,
-                datasets: [{ label: 'Teams Created', data: teams.data, backgroundColor: p.accent }],
-            },
-            options: chartOptions(p, { beginAtZero: true }),
-        });
-
-        charts.verification = new Chart(document.getElementById('chart-verification'), {
-            type: 'doughnut',
-            data: {
-                labels: ['Verified', 'Unverified'],
+                labels: ['Funded', 'Released'],
                 datasets: [{
-                    data: [data.verification_breakdown.verified, data.verification_breakdown.unverified],
-                    backgroundColor: [p.success, p.warning],
-                    borderColor: cssVar('--card-bg') || '#fff',
-                    borderWidth: 2,
+                    label: 'GHS',
+                    data: [data.escrow_volume.funded, data.escrow_volume.released],
+                    backgroundColor: [p.info, p.success],
+                    borderRadius: 6,
+                    maxBarThickness: 80,
                 }],
             },
-            options: { plugins: { legend: { position: 'bottom', labels: { color: p.text } } }, maintainAspectRatio: false },
+            options: Object.assign(chartOptions(p, { beginAtZero: true }), { plugins: { legend: { display: false } } }),
         });
+        const pendingEl = document.getElementById('chart-escrow-pending');
+        if (pendingEl) {
+            const n = data.escrow_volume.pending_topup_count;
+            pendingEl.textContent = n > 0 ? `${n} escrow${n === 1 ? '' : 's'} awaiting top-up` : '';
+        }
 
         // Live summary cards
         const s = data.summary;

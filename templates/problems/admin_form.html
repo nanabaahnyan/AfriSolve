@@ -15,7 +15,13 @@
       {% csrf_token %}
       <div class="form-group"><label class="form-label">Title</label>{{ form.title }}</div>
       <div class="grid grid-cols-2">
-        <div class="form-group"><label class="form-label">Category</label>{{ form.category }}</div>
+        <div class="form-group">
+          <label class="form-label">Category</label>{{ form.category }}
+          <datalist id="category-suggestions">
+            <option value="Health & Environment"><option value="Commerce">
+            <option value="Education & Transport"><option value="Agriculture">
+          </datalist>
+        </div>
         <div class="form-group"><label class="form-label">Budget (GHS)</label>{{ form.budget }}</div>
       </div>
       <div class="form-group"><label class="form-label">Description</label>{{ form.description }}</div>

@@ -94,12 +94,18 @@ class EscrowSerializer(serializers.ModelSerializer):
     problem_details = ProblemSerializer(source='problem', read_only=True)
     transactions = EscrowTransactionSerializer(many=True, read_only=True)
     remaining_available = serializers.SerializerMethodField()
+    # amount_funded/amount_released are @property on the model (always summed
+    # live from EscrowTransaction rows, not stored fields) — fields='__all__'
+    # only auto-includes real model fields, so these need explicit declaration
+    # to still appear in the API output, same as remaining_available above.
+    amount_funded = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    amount_released = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     class Meta:
         model = Escrow
         fields = '__all__'
         read_only_fields = (
-            'problem', 'amount_funded', 'amount_released', 'status', 'proposed_by',
+            'problem', 'status', 'proposed_by',
             'completed_at', 'transactions',
         )
 

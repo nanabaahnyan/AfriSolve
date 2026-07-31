@@ -1,5 +1,8 @@
+import decimal
+
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import Sum
 from django.conf import settings
 
 GITHUB_REPO_URL_VALIDATOR = RegexValidator(
@@ -115,9 +118,9 @@ class Escrow(models.Model):
     The poster funds 70% or 100% of agreed_cost upfront; the developer pays
     nothing. Money is released progressively as Milestones are confirmed
     (see Milestone/EscrowTransaction and problems.escrow_engine), never more
-    than what's actually in amount_funded. amount_funded/amount_released are
-    cached running totals — EscrowTransaction rows are the source of truth
-    for the full payment history.
+    than what's actually funded. amount_funded/amount_released are computed
+    properties (see below) — always summed live from EscrowTransaction rows,
+    never hand-maintained counters that could drift from the ledger.
     """
     STATUS_CHOICES = (
         ('proposed', 'Proposed'),
@@ -135,11 +138,6 @@ class Escrow(models.Model):
     problem = models.OneToOneField(Problem, on_delete=models.CASCADE, related_name='escrow')
     agreed_cost = models.DecimalField(max_digits=12, decimal_places=2)
     funding_percent_choice = models.IntegerField(choices=FUNDING_PERCENT_CHOICES, default=100)
-
-    # Cached running totals — always derived from summing EscrowTransaction
-    # rows of the corresponding type; never mutated by hand.
-    amount_funded = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    amount_released = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='proposed')
     proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='proposed_escrows')
@@ -178,6 +176,26 @@ class Escrow(models.Model):
             self.platform_fee_percent = decimal.Decimal(str(settings.ESCROW_PLATFORM_FEE_PERCENT))
         super().save(*args, **kwargs)
 
+    @property
+    def amount_funded(self):
+        """Always summed live from EscrowTransaction rows — never a hand-
+        maintained counter, so it can never drift from the ledger that's
+        actually the source of truth."""
+        total = self.transactions.filter(
+            type__in=['deposit', 'topup'], status='success'
+        ).aggregate(total=Sum('amount'))['total']
+        return total or decimal.Decimal('0.00')
+
+    @property
+    def amount_released(self):
+        """Everything that's left escrow (milestone releases, forfeiture
+        payouts, and refunds) — summed live from the transaction ledger for
+        the same reason as amount_funded above."""
+        total = self.transactions.filter(
+            type__in=['release', 'forfeit', 'refund'], status='success'
+        ).aggregate(total=Sum('amount'))['total']
+        return total or decimal.Decimal('0.00')
+
     def remaining_available(self):
         """Deposited but not yet released — the ceiling for any single release."""
         return self.amount_funded - self.amount_released
@@ -212,8 +230,8 @@ class Escrow(models.Model):
 
 class EscrowTransaction(models.Model):
     """Item 4's audit trail: every deposit, top-up, release, forfeit, and
-    refund is a row here — Escrow.amount_funded/amount_released are cached
-    sums of these, but this table is the reconstructable source of truth."""
+    refund is a row here — this table is the source of truth; Escrow's
+    amount_funded/amount_released properties are always summed live from it."""
     TYPE_CHOICES = (
         ('deposit', 'Initial Deposit'),
         ('topup', 'Top-Up Deposit'),

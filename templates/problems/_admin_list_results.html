@@ -1,0 +1,39 @@
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Title</th><th>Category</th><th>Poster</th><th>Budget</th><th>Status</th><th>Posted</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in page_obj %}
+          <tr>
+            <td><strong>{{ p.title }}</strong></td>
+            <td>{{ p.category }}</td>
+            <td>@{{ p.poster.username }}</td>
+            <td>{% if p.budget %}GHS {{ p.budget }}{% else %}—{% endif %}</td>
+            <td><span class="badge badge-open">{{ p.get_status_display }}</span></td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ p.created_at|date:"M d, Y" }}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <a href="{% url 'problems:problem_milestones_admin' p.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Milestones</a>
+              <a href="{% url 'problems:problem_admin_update' p.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Edit</a>
+              <a href="{% url 'problems:problem_admin_delete' p.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">No problems match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div style="display:flex;justify-content:center;gap:0.5rem;margin-top:1.5rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.previous_page_number }}&q={{ q }}&status={{ status }}&category={{ category }}&date_from={{ date_from }}&date_to={{ date_to }}">← Prev</a>{% endif %}
+    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.next_page_number }}&q={{ q }}&status={{ status }}&category={{ category }}&date_from={{ date_from }}&date_to={{ date_to }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}

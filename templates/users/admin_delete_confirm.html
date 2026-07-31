@@ -5,13 +5,19 @@
   <div class="card animate-fade" style="padding:2.5rem;">
     <h1 style="font-size:1.4rem;margin-bottom:1rem;color:var(--danger);">Delete @{{ target.username }}?</h1>
     <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1.25rem;">
-      This is a soft delete — the account is deactivated and hidden from admin lists, but its data is preserved
-      so linked problems/teams/payments stay intact.
+      This is a soft delete — the account is deactivated and hidden from admin lists, and posted/assigned
+      problems are preserved.
+      {% if linked_counts.led_teams %}
+      This user leads {{ linked_counts.led_teams }} team{{ linked_counts.led_teams|pluralize }} — a team can't
+      exist without its leader, so {{ linked_counts.led_teams|pluralize:"that team,those teams" }} will be
+      <strong>disbanded</strong>. The other members will <strong>not</strong> be deleted — only their
+      membership in {{ linked_counts.led_teams|pluralize:"that team,those teams" }} goes away, and they'll be notified.
+      {% endif %}
     </p>
     <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:0.85rem;">
       <div>Posted problems: <strong>{{ linked_counts.posted_problems }}</strong></div>
       <div>Assigned problems: <strong>{{ linked_counts.assigned_problems }}</strong></div>
-      <div>Teams led: <strong>{{ linked_counts.led_teams }}</strong></div>
+      <div>Teams led (will be disbanded): <strong>{{ linked_counts.led_teams }}</strong></div>
       <div>Team memberships: <strong>{{ linked_counts.team_memberships }}</strong></div>
     </div>
     <form method="POST">

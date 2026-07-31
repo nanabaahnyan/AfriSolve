@@ -385,7 +385,6 @@ class EscrowVerifyPaymentView(generics.UpdateAPIView):
         import decimal
         amount = decimal.Decimal(str(expected)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
         EscrowTransaction.objects.create(escrow=escrow, type=tx_type, amount=amount, paystack_reference=reference)
-        escrow.amount_funded += amount
         escrow.status = 'funded'
 
         if tx_type == 'deposit':
@@ -668,7 +667,6 @@ def paystack_webhook_view(request):
     import decimal
     amount = decimal.Decimal(str(expected)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
     EscrowTransaction.objects.create(escrow=escrow, type=tx_type, amount=amount, paystack_reference=reference)
-    escrow.amount_funded += amount
     escrow.status = 'funded'
 
     if tx_type == 'deposit':
@@ -692,39 +690,51 @@ def paystack_webhook_view(request):
 # ──────────────────────────────────────────────
 # Template (SSR) Views
 # ──────────────────────────────────────────────
+from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
+from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 from django.contrib import messages as django_messages
 
 
 def problem_list_view(request):
     # FR-10: the public board only shows unassigned problems.
+    # One search box covers title, description, and location — a separate
+    # location text filter alongside it was redundant.
+    search_query = request.GET.get('q', '').strip()
     category = request.GET.get('category', '')
-    location = request.GET.get('location', '')
     date_from = request.GET.get('date_from', '')
     date_to = request.GET.get('date_to', '')
 
     problems = Problem.objects.filter(status='open').order_by('-created_at')
 
+    if search_query:
+        problems = problems.filter(
+            Q(title__icontains=search_query) | Q(description__icontains=search_query) | Q(location__icontains=search_query)
+        )
     if category and category != 'All Categories':
         problems = problems.filter(category=category)
-    if location:
-        problems = problems.filter(location__icontains=location)
     if date_from:
         problems = problems.filter(created_at__date__gte=date_from)
     if date_to:
         problems = problems.filter(created_at__date__lte=date_to)
 
-    return render(request, 'problems/list.html', {
+    context = {
         'problems': problems,
+        'search_query': search_query,
         'selected_category': category,
-        'selected_location': location,
         'date_from': date_from,
         'date_to': date_to,
         'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
-    })
+    }
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
+        html = render_to_string('problems/_list_results.html', context, request=request)
+        return JsonResponse({'html': html})
+
+    return render(request, 'problems/list.html', context)
 
 
 @login_required
@@ -873,9 +883,13 @@ def problem_post_view(request):
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         category = request.POST.get('category', '').strip()
+        category_other = request.POST.get('category_other', '').strip()
         location = request.POST.get('location', '').strip()
         description = request.POST.get('description', '').strip()
         business_impact = request.POST.get('business_impact', '').strip()
+
+        if category == 'Other' and category_other:
+            category = category_other
 
         if not (title and category and description):
             django_messages.error(request, 'Title, category, and description are required.')

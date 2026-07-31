@@ -290,6 +290,20 @@ def resend_verification_view(request):
     messages.success(request, "Verification email sent — check your inbox.")
     return redirect("dashboard")
 
+
+@login_required
+@require_POST
+def complete_dashboard_tour_view(request):
+    """Called when a developer/poster finishes or skips the dashboard
+    onboarding tour — marks it seen so it never shows again for this user."""
+    from django.http import JsonResponse
+
+    if not request.user.has_seen_dashboard_tour:
+        request.user.has_seen_dashboard_tour = True
+        request.user.save(update_fields=['has_seen_dashboard_tour'])
+    return JsonResponse({"ok": True})
+
+
 def logout_view(request):
     auth.logout(request)
     messages.info(request, "You have been logged out.")
@@ -386,7 +400,8 @@ def dashboard_view(request):
             "stars": stars,
             "stars_range": range(1, 6),
             "performance_note": performance_note,
-            "is_developer": True
+            "is_developer": True,
+            "show_tour": not user.has_seen_dashboard_tour,
         }
     else:
         # Poster views
@@ -394,13 +409,14 @@ def dashboard_view(request):
         completed = problems.filter(status='completed')
         in_development = problems.filter(status__in=['assigned', 'in_progress'])
         open_problems = problems.filter(status='open')
-        
+
         context = {
             "total_posted": problems.count(),
             "completed_projects": completed,
             "in_development": in_development,
             "open_problems": open_problems,
-            "is_poster": True
+            "is_poster": True,
+            "show_tour": not user.has_seen_dashboard_tour,
         }
 
     return render(request, "dashboard.html", context)

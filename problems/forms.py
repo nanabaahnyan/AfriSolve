@@ -45,8 +45,6 @@ class ProblemAdminForm(forms.ModelForm):
     """Admin-only create/update for Problems (item 1) — lets an admin post a
     problem on behalf of a user, or edit an existing one."""
 
-    category = forms.ChoiceField(choices=CATEGORY_CHOICES, widget=forms.Select(attrs={'class': 'form-control'}))
-
     class Meta:
         model = Problem
         fields = [
@@ -55,6 +53,11 @@ class ProblemAdminForm(forms.ModelForm):
         ]
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-control'}),
+            # Free text with suggestions (not a restricted ChoiceField) — a
+            # poster may have entered a custom category via "Other" on the
+            # post-problem form, and a ChoiceField would reject that value
+            # outright when an admin re-saves the problem unchanged.
+            'category': forms.TextInput(attrs={'class': 'form-control', 'list': 'category-suggestions'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
             'location': forms.TextInput(attrs={'class': 'form-control'}),
             'business_impact': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),

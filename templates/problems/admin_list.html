@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Manage Problems — AfriSolve{% endblock %}
 {% block content %}
 <div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
@@ -13,10 +14,13 @@
     </div>
   </div>
 
-  <form method="get" class="card" style="padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;">
-    <div class="form-group" style="margin:0;flex:1;min-width:180px;">
-      <label class="form-label">Search title</label>
-      <input type="text" name="q" value="{{ q }}" class="form-control">
+  <form method="get" class="card" data-live-filter="problems-admin-results" action="{% url 'problems:problem_admin_list' %}" style="padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;">
+    <div class="form-group" style="margin:0;flex:2 1 320px;">
+      <label class="form-label">Search</label>
+      <div class="search-bar">
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input type="text" name="q" value="{{ q }}" class="search-pill" placeholder="Title, poster username, or location...">
+      </div>
     </div>
     <div class="form-group" style="margin:0;min-width:160px;">
       <label class="form-label">Status</label>
@@ -36,60 +40,24 @@
         {% endfor %}
       </select>
     </div>
-    <div class="form-group" style="margin:0;min-width:160px;">
-      <label class="form-label">Poster</label>
-      <input type="text" name="poster" value="{{ poster }}" class="form-control" placeholder="username">
-    </div>
     <div class="form-group" style="margin:0;">
-      <label class="form-label">Posted from</label>
-      <input type="date" name="date_from" value="{{ date_from }}" class="form-control">
-    </div>
-    <div class="form-group" style="margin:0;">
-      <label class="form-label">Posted to</label>
-      <input type="date" name="date_to" value="{{ date_to }}" class="form-control">
+      <label class="form-label">Posted between</label>
+      <div style="display:flex;align-items:center;gap:0.4rem;">
+        <input type="date" name="date_from" value="{{ date_from }}" class="form-control">
+        <span style="color:var(--text-muted);">–</span>
+        <input type="date" name="date_to" value="{{ date_to }}" class="form-control">
+      </div>
     </div>
     <button type="submit" class="btn btn-primary">Filter</button>
-    <a href="{% url 'problems:problem_admin_list' %}" class="btn btn-secondary">Clear</a>
+    <a href="{% url 'problems:problem_admin_list' %}" data-live-clear class="btn btn-secondary">Clear</a>
   </form>
 
-  <div class="card" style="padding:0;">
-    <div class="table-responsive">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Title</th><th>Category</th><th>Poster</th><th>Budget</th><th>Status</th><th>Posted</th>
-            <th style="text-align:right;">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for p in page_obj %}
-          <tr>
-            <td><strong>{{ p.title }}</strong></td>
-            <td>{{ p.category }}</td>
-            <td>@{{ p.poster.username }}</td>
-            <td>{% if p.budget %}GHS {{ p.budget }}{% else %}—{% endif %}</td>
-            <td><span class="badge badge-open">{{ p.get_status_display }}</span></td>
-            <td style="color:var(--text-muted);font-size:0.85rem;">{{ p.created_at|date:"M d, Y" }}</td>
-            <td style="text-align:right;white-space:nowrap;">
-              <a href="{% url 'problems:problem_milestones_admin' p.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Milestones</a>
-              <a href="{% url 'problems:problem_admin_update' p.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Edit</a>
-              <a href="{% url 'problems:problem_admin_delete' p.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
-            </td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">No problems match these filters.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+  <div id="problems-admin-results">
+    {% include "problems/_admin_list_results.html" %}
   </div>
-
-  {% if page_obj.has_other_pages %}
-  <div style="display:flex;justify-content:center;gap:0.5rem;margin-top:1.5rem;">
-    {% if page_obj.has_previous %}<a class="btn btn-secondary" href="?page={{ page_obj.previous_page_number }}">← Prev</a>{% endif %}
-    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-    {% if page_obj.has_next %}<a class="btn btn-secondary" href="?page={{ page_obj.next_page_number }}">Next →</a>{% endif %}
-  </div>
-  {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_body %}
+<script src="{% static 'js/live-filter.js' %}?v=1.0.1"></script>
 {% endblock %}

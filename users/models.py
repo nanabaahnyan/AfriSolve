@@ -35,5 +35,9 @@ class CustomUser(AbstractUser):
     github_url = models.URLField(max_length=255, blank=True, null=True)
     linkedin_url = models.URLField(max_length=255, blank=True, null=True)
 
+    # Dashboard onboarding tour (developer/poster only) — set once the user
+    # finishes or skips it, so it never shows again for that account.
+    has_seen_dashboard_tour = models.BooleanField(default=False)
+
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"

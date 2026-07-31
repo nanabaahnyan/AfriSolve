@@ -53,7 +53,6 @@ class EscrowMilestoneReleaseTestCase(TestCase):
             escrow=escrow, type=tx_type, amount=amount,
             paystack_reference=f'ref_{tx_type}_{escrow.id}_{amount}',
         )
-        escrow.amount_funded += amount
         escrow.status = 'funded'
         escrow.save()
 
@@ -211,7 +210,6 @@ class EscrowAutoReleaseCommandTestCase(TestCase):
             funding_percent_choice=100, proposed_by=self.poster, status='funded',
         )
         EscrowTransaction.objects.create(escrow=escrow, type='deposit', amount=decimal.Decimal('2000.00'), paystack_reference='ref_auto')
-        escrow.amount_funded = decimal.Decimal('2000.00')
         escrow.completed_at = timezone.now() - timedelta(days=8)
         escrow.save()
 

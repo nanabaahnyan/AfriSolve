@@ -1,0 +1,45 @@
+{% if problems %}
+<div class="grid-3" id="problems-grid">
+  {% for problem in problems %}
+  <div class="card" style="display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden;transition:transform 0.2s,box-shadow 0.2s;">
+    <div style="padding:1.5rem;flex-grow:1;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <span class="badge badge-primary">{{ problem.category }}</span>
+        <span class="badge {% if problem.status == 'open' %}badge-success{% else %}badge-warning{% endif %}">
+          {{ problem.status|title }}
+        </span>
+      </div>
+      <h3 style="font-size:1.1rem;font-weight:700;color:var(--text-primary);margin-bottom:0.5rem;line-height:1.35;">
+        {{ problem.title }}
+      </h3>
+      <p style="font-size:0.875rem;color:var(--text-muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">
+        {{ problem.description }}
+      </p>
+      <div style="display:flex;align-items:center;gap:0.4rem;margin-top:1rem;font-size:0.8rem;color:var(--text-muted);">
+        <i data-lucide="map-pin" style="width:14px;height:14px;" aria-hidden="true"></i>
+        {{ problem.location|default:"Remote" }}
+      </div>
+    </div>
+    <div style="padding:1rem 1.5rem;border-top:1px solid var(--border);background:var(--bg-secondary);">
+      <a href="{% url 'problems:detail' problem.pk %}"
+        style="display:flex;align-items:center;justify-content:center;gap:0.4rem;font-size:0.875rem;font-weight:700;color:var(--accent);text-decoration:none;transition:gap 0.2s;"
+        onmouseover="this.style.gap='0.7rem'" onmouseout="this.style.gap='0.4rem'">
+        View Details <span>→</span>
+      </a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<!-- Empty State -->
+<div class="card" style="text-align:center;padding:4rem 2rem;">
+  <div style="margin-bottom:1rem;opacity:0.4;"><i data-lucide="search" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
+  <h3 style="font-size:1.2rem;font-weight:700;color:var(--text-primary);margin-bottom:0.5rem;">No problems found</h3>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1.5rem;">
+    {% if search_query or selected_category or date_from or date_to %}Try different search terms or filters.{% else %}No problems have been posted yet. Check back soon!{% endif %}
+  </p>
+  {% if search_query or selected_category or date_from or date_to %}
+  <a href="{% url 'problems:list' %}" class="btn btn-primary">Clear Filter</a>
+  {% endif %}
+</div>
+{% endif %}

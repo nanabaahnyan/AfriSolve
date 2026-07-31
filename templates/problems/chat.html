@@ -390,6 +390,17 @@ function connectChatSocket() {
   chatSocket.onmessage = (e) => {
     const data = JSON.parse(e.data);
     appendMessageBubble(data);
+    // A SYSTEM message means escrow/milestone state just changed server-side
+    // (funded, released, forfeited, top-up needed, etc.) — the WS payload
+    // only carries the chat text, not the escrow panel's numbers, so without
+    // this the status badge and amount_funded/amount_released figures would
+    // keep showing whatever they were at page load for anyone who didn't
+    // trigger the change themselves. Reload so they reflect the live DB
+    // state, matching how every escrow action already reloads for the party
+    // who performed it.
+    if (data.content && data.content.startsWith('SYSTEM:')) {
+      setTimeout(() => location.reload(), 1500);
+    }
   };
 
   chatSocket.onclose = () => {

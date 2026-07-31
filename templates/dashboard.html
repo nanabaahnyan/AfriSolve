@@ -23,18 +23,19 @@
 {# item 1: admin CRUD entry points #}
 <div class="card" style="padding: 1.5rem 2rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
     <div>
-        <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Manage Users &amp; Problems</h3>
-        <p style="color: var(--text-muted); font-size: 0.85rem;">Create, edit, or soft-delete accounts and posted problems.</p>
+        <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Manage Users, Problems &amp; Teams</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Create, edit, or soft-delete accounts and posted problems; manage teams.</p>
     </div>
     <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
         <a href="{% url 'user_admin_list' %}" class="btn btn-secondary">Manage Users</a>
         <a href="{% url 'problems:problem_admin_list' %}" class="btn btn-secondary">Manage Problems</a>
+        <a href="{% url 'teams:team_admin_list' %}" class="btn btn-secondary">Manage Teams</a>
         <a href="{% url 'problems:github_sync_status' %}" class="btn btn-secondary">GitHub Sync Status</a>
     </div>
 </div>
 
-{# item 7: real-time analytics — one consolidated card set (no duplicate
-   stat-grids), shown first, cards link straight to their management pages #}
+<!-- item 7: real-time analytics — one consolidated card set (no duplicate
+   stat-grids), shown first, cards link straight to their management pages -->
 <div id="analytics-section" style="margin-top: 1.5rem;">
     <div style="display:flex; justify-content:flex-end; align-items:center; margin-bottom:1rem;">
         <select id="analytics-range" class="form-control" style="width:auto;">
@@ -56,7 +57,7 @@
             <div class="stat-value" id="analytics-total-problems">—</div>
             <div class="stat-label">Total Problems</div>
         </a>
-        <a href="/admin/teams/team/" class="stat-card" style="text-decoration:none;color:inherit;">
+        <a href="{% url 'teams:team_admin_list' %}" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="users-round" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-total-teams">—</div>
             <div class="stat-label">Total Teams</div>
@@ -99,27 +100,26 @@
             <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Problems Posted vs Resolved</h4>
             <div style="height:260px;"><canvas id="chart-problems"></canvas></div>
         </div>
-        <div class="card" style="padding:1.5rem;">
-            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Escrow Volume (GHS)</h4>
-            <div style="height:260px;"><canvas id="chart-escrow"></canvas></div>
+    </div>
+    <div class="card" style="padding:1.5rem;margin-top:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1rem;">
+            <h4 style="font-size:0.95rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Escrow Volume (GHS)</h4>
+            <span id="chart-escrow-pending" style="font-size:0.8rem;color:var(--warning);font-weight:600;"></span>
         </div>
-        <div class="card" style="padding:1.5rem;">
-            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Team Formation</h4>
-            <div style="height:260px;"><canvas id="chart-teams"></canvas></div>
-        </div>
-        <div class="card" style="padding:1.5rem;">
-            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Verification Status</h4>
-            <div style="height:260px;"><canvas id="chart-verification"></canvas></div>
-        </div>
+        <div style="height:260px;"><canvas id="chart-escrow"></canvas></div>
     </div>
 </div>
 
 {% if problems_by_region %}
 <div class="card" style="padding: 1.5rem 2rem; margin-top: 1.5rem;">
-    <h3 style="font-size: 1.1rem; margin-bottom: 1rem;">Problems by Region</h3>
+    <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Problems by Region</h3>
+    <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">Click a region to view its problems in Manage Problems.</p>
     <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
         {% for region in problems_by_region %}
-        <span class="badge badge-open" style="font-size: 0.85rem;">{{ region.location }} — {{ region.count }}</span>
+        <a href="{% url 'problems:problem_admin_list' %}?q={{ region.location|urlencode }}"
+           class="badge badge-open" style="font-size: 0.85rem; text-decoration:none; cursor:pointer;">
+            {{ region.location }} — {{ region.count }}
+        </a>
         {% endfor %}
     </div>
 </div>
@@ -219,19 +219,25 @@
 <!-- DEVELOPER DASHBOARD SECTION                    -->
 <!-- ============================================== -->
 {% elif is_developer %}
-<div class="dashboard-tabs">
+<div class="dashboard-tabs" data-tour-anchor>
     <button class="tab-btn active" onclick="switchDevTab('overview')"><i data-lucide="bar-chart-3" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Analytics</button>
-    <button class="tab-btn" onclick="switchDevTab('projects')"><i data-lucide="clipboard-list" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Projects ({{ projects|length }})</button>
-    <button class="tab-btn" onclick="switchDevTab('teams')"><i data-lucide="users" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> My Teams ({{ teams|length }})</button>
+    <button class="tab-btn" data-tour-anchor onclick="switchDevTab('projects')"><i data-lucide="clipboard-list" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> Projects ({{ projects|length }})
+        {% if show_tour %}<span class="tour-tip" data-tour-step="5" hidden>Switch here to see every project you're assigned to, track completion progress, and submit progress updates as you work.</span>{% endif %}
+    </button>
+    <button class="tab-btn" data-tour-anchor onclick="switchDevTab('teams')"><i data-lucide="users" style="width:15px;height:15px;vertical-align:-3px;" aria-hidden="true"></i> My Teams ({{ teams|length }})
+        {% if show_tour %}<span class="tour-tip" data-tour-step="6" hidden>Switch here to manage team invitations, view your collaboration teams, or create a new one.</span>{% endif %}
+    </button>
+    {% if show_tour %}<span class="tour-tip" data-tour-step="1" hidden>These tabs switch between your Analytics overview, your assigned Projects, and your Teams. Click through them anytime.</span>{% endif %}
 </div>
 
 <!-- Overview/Analytics Tab -->
 <div id="dev-tab-overview" class="dev-tab-content animate-fade">
     <div class="stats-grid">
-        <div class="stat-card">
+        <div class="stat-card" data-tour-anchor>
             <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value">{{ total_projects }}</div>
             <div class="stat-label">Total Projects</div>
+            {% if show_tour %}<span class="tour-tip" data-tour-step="2" hidden>This overview shows your total, completed, and in-progress projects at a glance, plus your average delivery progress.</span>{% endif %}
         </div>
         <div class="stat-card">
             <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
@@ -253,7 +259,8 @@
     <!-- Rating + Advice Grid -->
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 2rem; flex-wrap: wrap;">
         <!-- Score Card -->
-        <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+        <div class="card" data-tour-anchor style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+            {% if show_tour %}<span class="tour-tip" data-tour-step="3" hidden>Your rating (1-5 stars) reflects how reliably you deliver — keep it high by completing projects and hitting milestones.</span>{% endif %}
             <h3 style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 1rem;">Developer Rating</h3>
             <div style="display: flex; gap: 0.25rem; margin-bottom: 0.7rem;" aria-label="{{ stars }} out of 5 stars">
                 {% for i in stars_range %}
@@ -271,11 +278,12 @@
         </div>
 
         <!-- Performance summary -->
-        <div class="card" style="background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; border: none; display: flex; gap: 1.5rem; padding: 2.5rem;">
+        <div class="card" data-tour-anchor style="background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; border: none; display: flex; gap: 1.5rem; padding: 2.5rem;">
             <div style="line-height: 1;"><i data-lucide="{{ performance_note.icon }}" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
             <div>
                 <h3 style="font-size: 1.5rem; margin-bottom: 0.5rem; font-weight: 800;">{{ performance_note.title }}</h3>
                 <p style="opacity: 0.9; font-size: 1rem; line-height: 1.5;">{{ performance_note.text }}</p>
+                {% if show_tour %}<span class="tour-tip" data-tour-step="4" hidden>Personalized tips based on your current performance — check back here for guidance on what to improve.</span>{% endif %}
             </div>
         </div>
     </div>
@@ -422,10 +430,11 @@
 <!-- ============================================== -->
 {% else %}
 <div class="stats-grid">
-    <div class="stat-card">
+    <div class="stat-card" data-tour-anchor>
         <div style="font-size: 2rem;"><i data-lucide="clipboard-list" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
         <div class="stat-value">{{ total_posted }}</div>
         <div class="stat-label">Problems Posted</div>
+        {% if show_tour %}<span class="tour-tip" data-tour-step="1" hidden>Track how many problems you've posted, how many are completed, in development, or still open and awaiting a developer.</span>{% endif %}
     </div>
     <div class="stat-card">
         <div style="font-size: 2rem;"><i data-lucide="circle-check-big" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
@@ -445,13 +454,16 @@
 </div>
 
 <div style="display: flex; justify-content: flex-end; margin-bottom: 2rem;">
-    <a href="{% url 'problems:post' %}" class="btn btn-primary" style="font-weight: 800;">+ Post New Problem</a>
+    <a href="{% url 'problems:post' %}" class="btn btn-primary" data-tour-anchor style="font-weight: 800;">+ Post New Problem
+        {% if show_tour %}<span class="tour-tip" data-tour-step="2" hidden>Click here anytime to describe a new challenge and get it in front of verified developers.</span>{% endif %}
+    </a>
 </div>
 
 <!-- Active/In Progress list -->
-<div class="card" style="padding: 0; margin-bottom: 2rem;">
+<div class="card" data-tour-anchor style="padding: 0; margin-bottom: 2rem;">
     <div style="padding: 1.25rem 2rem; border-bottom: 1px solid var(--border); background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <h3 style="font-size: 1.25rem;">Projects in Development ({{ in_development|length }})</h3>
+        {% if show_tour %}<span class="tour-tip" data-tour-step="3" hidden>Problems that have been assigned to a developer — track their live progress bar right here.</span>{% endif %}
     </div>
     <div style="display: flex; flex-direction: column;">
         {% if in_development %}
@@ -481,9 +493,10 @@
 </div>
 
 <!-- Open projects list -->
-<div class="card" style="padding: 0; margin-bottom: 2rem;">
+<div class="card" data-tour-anchor style="padding: 0; margin-bottom: 2rem;">
     <div style="padding: 1.25rem 2rem; border-bottom: 1px solid var(--border); background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
         <h3 style="font-size: 1.25rem;">Awaiting Assignment ({{ open_problems|length }})</h3>
+        {% if show_tour %}<span class="tour-tip" data-tour-step="4" hidden>Problems still open for applications — review and approve developer proposals from here.</span>{% endif %}
     </div>
     <div style="display: flex; flex-direction: column;">
         {% if open_problems %}
@@ -525,8 +538,18 @@
 
 {% if is_admin %}
 <!-- Item 7: analytics charts (self-hosted Chart.js, no CDN dependency) -->
-<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
-<script src="{% static 'js/dashboard-charts.js' %}"></script>
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}?v=1.0.0"></script>
+<script src="{% static 'js/dashboard-charts.js' %}?v=1.0.1"></script>
+{% endif %}
+
+{% if show_tour %}
+<!-- Quick onboarding tour for new developers/posters — shown once, see
+     users.views.complete_dashboard_tour_view and the .tour-tip spans above. -->
+<script>
+    window.SHOW_DASHBOARD_TOUR = true;
+    window.CSRF_TOKEN = '{{ csrf_token }}';
+</script>
+<script src="{% static 'js/dashboard-tour.js' %}?v=1.0.0"></script>
 {% endif %}
 
 <!-- JS Functions -->

@@ -1,0 +1,41 @@
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Team</th><th>Leader</th><th>Members</th><th>Status</th><th>Created</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in page_obj %}
+          <tr>
+            <td><strong>{{ t.name }}</strong></td>
+            <td>@{{ t.leader.username }}</td>
+            <td>{{ t.active_member_count }}</td>
+            <td>
+              {% if t.status == 'active' %}<span class="badge badge-success">{{ t.get_status_display }}</span>
+              {% elif t.status == 'forming' %}<span class="badge badge-warning">{{ t.get_status_display }}</span>
+              {% else %}<span class="badge badge-closed">{{ t.get_status_display }}</span>{% endif %}
+            </td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ t.created_at|date:"M d, Y" }}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <a href="{% url 'teams:detail' t.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">View</a>
+              <a href="{% url 'teams:team_admin_delete' t.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No teams match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div style="display:flex;justify-content:center;gap:0.5rem;margin-top:1.5rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.previous_page_number }}&q={{ q }}&status={{ status }}">← Prev</a>{% endif %}
+    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.next_page_number }}&q={{ q }}&status={{ status }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}

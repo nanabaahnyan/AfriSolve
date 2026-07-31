@@ -63,7 +63,6 @@ def release_milestone(milestone):
         paystack_reference=result.get('transfer_code'),
         notes=f"Net {net} GHS after {escrow.platform_fee_percent}% platform fee",
     )
-    escrow.amount_released += release_amount
     milestone.status = 'confirmed'
     milestone.save(update_fields=['status'])
 
@@ -131,7 +130,6 @@ def process_forfeiture(escrow, remaining):
         paystack_reference=result.get('transfer_code'),
         notes=f"Paid out {payout} GHS" if tx_type == 'forfeit' else None,
     )
-    escrow.amount_released += remaining
     escrow.status = f'forfeited_by_{quitting_party}'
     escrow.completed_at = timezone.now()
     escrow.save()
@@ -178,7 +176,6 @@ def auto_release_remaining(escrow):
         paystack_reference=result.get('transfer_code'),
         notes=f"Auto-released after 7-day review window; net {net} GHS after fee",
     )
-    escrow.amount_released += remaining
     escrow.status = 'completed'
     escrow.completed_at = timezone.now()
     escrow.save()

@@ -40,12 +40,10 @@ def dashboard_analytics_view(request):
 
     users_qs = CustomUser.objects.filter(is_deleted=False)
     problems_qs = Problem.objects.filter(is_deleted=False)
-    teams_qs = Team.objects.all()
     transactions_qs = EscrowTransaction.objects.all()
     if start:
         users_qs = users_qs.filter(date_joined__gte=start)
         problems_qs = problems_qs.filter(created_at__gte=start)
-        teams_qs = teams_qs.filter(created_at__gte=start)
         transactions_qs = transactions_qs.filter(created_at__gte=start)
 
     # 1. User growth over time
@@ -71,16 +69,6 @@ def dashboard_analytics_view(request):
     )
     pending_escrow = Escrow.objects.filter(status='awaiting_topup').count()
 
-    # 4. Team formation activity
-    team_formation = list(
-        teams_qs.annotate(period=trunc('created_at')).values('period')
-        .annotate(count=Count('id')).order_by('period')
-    )
-
-    # 5. Verification status breakdown (not date-filtered — a snapshot)
-    verified_count = CustomUser.objects.filter(is_deleted=False, is_verified=True).count()
-    unverified_count = CustomUser.objects.filter(is_deleted=False, is_verified=False).count()
-
     def serialize(series):
         return [{'date': row['period'].isoformat() if row['period'] else None, 'count': row['count']} for row in series]
 
@@ -93,11 +81,6 @@ def dashboard_analytics_view(request):
             'funded': float(volume['funded'] or 0),
             'released': float(volume['released'] or 0),
             'pending_topup_count': pending_escrow,
-        },
-        'team_formation': serialize(team_formation),
-        'verification_breakdown': {
-            'verified': verified_count,
-            'unverified': unverified_count,
         },
         # Live summary cards (item 7 requirement: cards reflect real counts,
         # not just the charts) — unaffected by the date-range filter.

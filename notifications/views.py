@@ -86,6 +86,14 @@ def notification_list_view(request):
             if deleted:
                 django_messages.success(request, "Notification deleted.")
 
+        elif action == 'bulk_delete':
+            ids = request.POST.getlist('notification_ids')
+            deleted, _ = Notification.objects.filter(pk__in=ids).delete()
+            if deleted:
+                django_messages.success(request, f"{deleted} notification{'s' if deleted != 1 else ''} deleted.")
+            else:
+                django_messages.error(request, "Select at least one notification to delete.")
+
         return redirect('notifications:list')
 
     notifications = Notification.objects.filter(user=request.user).order_by('-created_at')

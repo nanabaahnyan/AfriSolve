@@ -115,15 +115,32 @@
 
     <!-- All Notifications Table -->
     <div class="card" style="padding: 0; margin-top: 1.5rem;">
-        <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
+        <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
             <h3 style="font-size: 1.1rem;">All Notifications</h3>
-            <span class="badge badge-assigned">{{ all_notifications|length }} Total</span>
+            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                <span id="notif-bulk-count" style="color: var(--text-muted); font-size: 0.85rem;"></span>
+                <button type="submit" form="notif-bulk-delete-form" id="notif-bulk-delete-btn" class="btn btn-danger" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;" disabled>
+                    Delete Selected
+                </button>
+                <span class="badge badge-assigned">{{ all_notifications|length }} Total</span>
+            </div>
         </div>
+
+        <!-- Detached bulk-delete form — row checkboxes and the button above
+             target this via the HTML `form=` attribute instead of nesting,
+             since each row already has its own Edit/Delete <form> and forms
+             can't nest inside a form in valid HTML. -->
+        <form method="post" id="notif-bulk-delete-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="bulk_delete">
+        </form>
+
         <div class="table-responsive">
             {% if all_notifications %}
             <table class="table">
                 <thead>
                     <tr>
+                        <th style="width: 2.5rem;"><input type="checkbox" id="notif-select-all" aria-label="Select all"></th>
                         <th>User</th>
                         <th>Message</th>
                         <th>Status</th>
@@ -134,6 +151,9 @@
                 <tbody>
                     {% for n in all_notifications %}
                     <tr>
+                        <td>
+                            <input type="checkbox" class="notif-select-row" form="notif-bulk-delete-form" name="notification_ids" value="{{ n.id }}" aria-label="Select notification">
+                        </td>
                         <td>{{ n.user.username }}</td>
                         <td style="max-width: 320px;">{{ n.message }}</td>
                         <td>
@@ -174,6 +194,41 @@
             {% endif %}
         </div>
     </div>
+
+    <script>
+        (function () {
+            var selectAll = document.getElementById('notif-select-all');
+            var rowChecks = document.querySelectorAll('.notif-select-row');
+            var deleteBtn = document.getElementById('notif-bulk-delete-btn');
+            var countLabel = document.getElementById('notif-bulk-count');
+            var bulkForm = document.getElementById('notif-bulk-delete-form');
+            if (!selectAll || !deleteBtn) return;
+
+            function refresh() {
+                var checked = document.querySelectorAll('.notif-select-row:checked').length;
+                deleteBtn.disabled = checked === 0;
+                countLabel.textContent = checked > 0 ? checked + ' selected' : '';
+                selectAll.checked = checked > 0 && checked === rowChecks.length;
+                selectAll.indeterminate = checked > 0 && checked < rowChecks.length;
+            }
+
+            selectAll.addEventListener('change', function () {
+                rowChecks.forEach(function (cb) { cb.checked = selectAll.checked; });
+                refresh();
+            });
+
+            rowChecks.forEach(function (cb) { cb.addEventListener('change', refresh); });
+
+            bulkForm.addEventListener('submit', function (e) {
+                var checked = document.querySelectorAll('.notif-select-row:checked').length;
+                if (checked === 0 || !confirm('Delete ' + checked + ' selected notification' + (checked === 1 ? '' : 's') + '?')) {
+                    e.preventDefault();
+                }
+            });
+
+            refresh();
+        })();
+    </script>
     {% endif %}
 </div>
 {% endblock %}
