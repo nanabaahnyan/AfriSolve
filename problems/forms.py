@@ -1,5 +1,5 @@
 from django import forms
-from .models import Problem, Application, ProgressUpdate
+from .models import Problem, Application
 
 class ProblemForm(forms.ModelForm):
     class Meta:
@@ -20,17 +20,6 @@ class ApplicationForm(forms.ModelForm):
             'estimated_duration': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. 2 weeks'}),
             'message': forms.Textarea(attrs={'class': 'form-control', 'placeholder': 'Write your proposal approach details...', 'rows': 4}),
         }
-
-class ProgressUpdateForm(forms.ModelForm):
-    class Meta:
-        model = ProgressUpdate
-        fields = ['problem', 'percentage', 'note']
-        widgets = {
-            'problem': forms.HiddenInput(),
-            'percentage': forms.Select(attrs={'class': 'form-control'}),
-            'note': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
-        }
-
 
 CATEGORY_CHOICES = [
     ('Health & Environment', 'Health & Environment'),

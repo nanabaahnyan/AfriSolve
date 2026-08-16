@@ -39,5 +39,22 @@ class CustomUser(AbstractUser):
     # finishes or skips it, so it never shows again for that account.
     has_seen_dashboard_tour = models.BooleanField(default=False)
 
+    # Item 4 follow-up: developer payout details, required before a real
+    # (non-mock) Paystack Transfer can pay out a confirmed milestone.
+    # paystack_recipient_code is what problems/paystack.py::transfer_funds
+    # actually sends to Paystack — everything else here is what the
+    # recipient was created from, kept for display on Settings.
+    PAYOUT_METHOD_CHOICES = (
+        ('mobile_money', 'Mobile Money'),
+        ('bank', 'Bank Account'),
+    )
+    payout_method = models.CharField(max_length=20, choices=PAYOUT_METHOD_CHOICES, blank=True, null=True)
+    payout_provider_code = models.CharField(max_length=20, blank=True, null=True)
+    payout_provider_name = models.CharField(max_length=100, blank=True, null=True)
+    payout_account_number = models.CharField(max_length=30, blank=True, null=True)
+    payout_account_name = models.CharField(max_length=150, blank=True, null=True)
+    paystack_recipient_code = models.CharField(max_length=100, blank=True, null=True)
+    payout_verified_at = models.DateTimeField(blank=True, null=True)
+
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"

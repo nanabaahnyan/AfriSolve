@@ -20,23 +20,9 @@
 <!-- ADMIN DASHBOARD SECTION                        -->
 <!-- ============================================== -->
 {% if is_admin %}
-{# item 1: admin CRUD entry points #}
-<div class="card" style="padding: 1.5rem 2rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-    <div>
-        <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Manage Users, Problems &amp; Teams</h3>
-        <p style="color: var(--text-muted); font-size: 0.85rem;">Create, edit, or soft-delete accounts and posted problems; manage teams.</p>
-    </div>
-    <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
-        <a href="{% url 'user_admin_list' %}" class="btn btn-secondary">Manage Users</a>
-        <a href="{% url 'problems:problem_admin_list' %}" class="btn btn-secondary">Manage Problems</a>
-        <a href="{% url 'teams:team_admin_list' %}" class="btn btn-secondary">Manage Teams</a>
-        <a href="{% url 'problems:github_sync_status' %}" class="btn btn-secondary">GitHub Sync Status</a>
-    </div>
-</div>
-
-<!-- item 7: real-time analytics — one consolidated card set (no duplicate
-   stat-grids), shown first, cards link straight to their management pages -->
-<div id="analytics-section" style="margin-top: 1.5rem;">
+<!-- item 7: real-time analytics — charts first, summary cards below.
+   All navigation to management pages now lives solely in the sidebar. -->
+<div id="analytics-section">
     <div style="display:flex; justify-content:flex-end; align-items:center; margin-bottom:1rem;">
         <select id="analytics-range" class="form-control" style="width:auto;">
             <option value="7d">Last 7 days</option>
@@ -46,7 +32,25 @@
         </select>
     </div>
 
-    <div class="stats-grid">
+    <div class="grid grid-cols-2" style="gap:1.5rem;">
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">User Growth</h4>
+            <div style="height:260px;"><canvas id="chart-user-growth"></canvas></div>
+        </div>
+        <div class="card" style="padding:1.5rem;">
+            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Problems Posted vs Resolved</h4>
+            <div style="height:260px;"><canvas id="chart-problems"></canvas></div>
+        </div>
+    </div>
+    <div class="card" style="padding:1.5rem;margin-top:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1rem;">
+            <h4 style="font-size:0.95rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Escrow Volume (GHS)</h4>
+            <span id="chart-escrow-pending" style="font-size:0.8rem;color:var(--warning);font-weight:500;"></span>
+        </div>
+        <div style="height:260px;"><canvas id="chart-escrow"></canvas></div>
+    </div>
+
+    <div class="stats-grid" style="margin-top:1.5rem;">
         <a href="{% url 'user_admin_list' %}" class="stat-card" style="text-decoration:none;color:inherit;">
             <div style="font-size: 2rem;"><i data-lucide="users" style="width:2rem;height:2rem;" aria-hidden="true"></i></div>
             <div class="stat-value" id="analytics-total-users">—</div>
@@ -89,129 +93,6 @@
             <div class="stat-value" id="analytics-unverified-users">—</div>
             <div class="stat-label">Unverified Users</div>
         </a>
-    </div>
-
-    <div class="grid grid-cols-2" style="gap:1.5rem; margin-top:1.5rem;">
-        <div class="card" style="padding:1.5rem;">
-            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">User Growth</h4>
-            <div style="height:260px;"><canvas id="chart-user-growth"></canvas></div>
-        </div>
-        <div class="card" style="padding:1.5rem;">
-            <h4 style="font-size:0.95rem;margin-bottom:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Problems Posted vs Resolved</h4>
-            <div style="height:260px;"><canvas id="chart-problems"></canvas></div>
-        </div>
-    </div>
-    <div class="card" style="padding:1.5rem;margin-top:1.5rem;">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1rem;">
-            <h4 style="font-size:0.95rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Escrow Volume (GHS)</h4>
-            <span id="chart-escrow-pending" style="font-size:0.8rem;color:var(--warning);font-weight:600;"></span>
-        </div>
-        <div style="height:260px;"><canvas id="chart-escrow"></canvas></div>
-    </div>
-</div>
-
-{% if problems_by_region %}
-<div class="card" style="padding: 1.5rem 2rem; margin-top: 1.5rem;">
-    <h3 style="font-size: 1.1rem; margin-bottom: 0.25rem;">Problems by Region</h3>
-    <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">Click a region to view its problems in Manage Problems.</p>
-    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
-        {% for region in problems_by_region %}
-        <a href="{% url 'problems:problem_admin_list' %}?q={{ region.location|urlencode }}"
-           class="badge badge-open" style="font-size: 0.85rem; text-decoration:none; cursor:pointer;">
-            {{ region.location }} — {{ region.count }}
-        </a>
-        {% endfor %}
-    </div>
-</div>
-{% endif %}
-
-<!-- Escrow Management -->
-<div class="card" style="padding: 0; margin-top: 2rem;">
-    <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
-        <div>
-            <h3 style="font-size: 1.3rem;">Escrow Management</h3>
-            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">All active deposits, amounts, and status</p>
-        </div>
-        <span class="badge badge-assigned">{{ active_escrows|length }} Active</span>
-    </div>
-    <div class="table-responsive">
-        {% if active_escrows %}
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Project</th>
-                    <th>Agreed Cost</th>
-                    <th>Funding</th>
-                    <th>Funded / Released</th>
-                    <th>Status</th>
-                    <th style="text-align: right;">Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for escrow in active_escrows %}
-                <tr>
-                    <td>{{ escrow.problem.title }}</td>
-                    <td>{{ escrow.agreed_cost|floatformat:0 }} GHS</td>
-                    <td>{{ escrow.funding_percent_choice }}% upfront</td>
-                    <td>{{ escrow.amount_funded|floatformat:0 }} GHS funded / {{ escrow.amount_released|floatformat:0 }} GHS released</td>
-                    <td><span class="badge badge-assigned">{{ escrow.get_status_display }}</span>{% if escrow.forfeited_party %} <span class="badge" style="background:var(--danger-bg);color:var(--danger);">Forfeit: {{ escrow.forfeited_party }}</span>{% endif %}</td>
-                    <td style="text-align: right;"><a href="{% url 'problems:chat' escrow.problem.id %}" style="font-weight: bold; color: var(--primary); text-decoration: none;">Manage →</a></td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <div style="text-align: center; padding: 3rem; color: var(--text-muted); font-style: italic;">No active escrow agreements.</div>
-        {% endif %}
-    </div>
-</div>
-
-<!-- Pending Developer Proposals (Applications) -->
-<div class="card" style="padding: 0;">
-    <div style="padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background-color: var(--background); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg);">
-        <div>
-            <h3 style="font-size: 1.3rem;">Developer Proposals</h3>
-            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">Review and assign applications for open projects</p>
-        </div>
-        <span class="badge badge-assigned">{{ pending_approvals|length }} Pending</span>
-    </div>
-    <div style="display: flex; flex-direction: column;">
-        {% if pending_approvals %}
-            {% for app in pending_approvals %}
-                <div style="padding: 2rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem;" class="proposal-item">
-                    <div style="flex: 1; min-width: 250px;">
-                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
-                            <a href="{% url 'user_profile_detail' app.developer.id %}" style="font-size: 1.1rem; font-weight: 850; color: var(--primary); text-decoration: none;">
-                                @{{ app.developer.username }}
-                            </a>
-                            {% include "partials/verified_badge.html" with badge_user=app.developer %}
-                            <span class="badge badge-open" style="font-size: 0.65rem;">Proposal</span>
-                        </div>
-                        <p style="color: var(--text); font-size: 1rem; margin-bottom: 0.75rem;">
-                            Project: <strong>{{ app.problem.title }}</strong>
-                        </p>
-                        <div style="display: flex; gap: 2rem; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
-                            <span><i data-lucide="clock" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Duration: <strong>{{ app.estimated_duration }}</strong></span>
-                            <span><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Submitted: <strong>{{ app.created_at|date:"M d, Y" }}</strong></span>
-                        </div>
-                        {% if app.message %}
-                            <div style="background-color: var(--background); padding: 1rem; border-radius: var(--radius-md); font-style: italic; font-size: 0.9rem;">
-                                "{{ app.message }}"
-                            </div>
-                        {% endif %}
-                    </div>
-                    
-                    <div style="display: flex; flex-direction: column; gap: 0.5rem; min-width: 150px;">
-                        <button onclick="handleApplicationAction({{ app.id }}, 'approve')" class="btn btn-primary">Approve Proposal</button>
-                        <button onclick="handleApplicationAction({{ app.id }}, 'reject')" class="btn btn-secondary">Reject</button>
-                    </div>
-                </div>
-            {% endfor %}
-        {% else %}
-            <div style="text-align: center; padding: 4rem; color: var(--text-muted); font-style: italic;">
-                No pending proposals to review right now.
-            </div>
-        {% endif %}
     </div>
 </div>
 
@@ -281,7 +162,7 @@
         <div class="card" data-tour-anchor style="background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; border: none; display: flex; gap: 1.5rem; padding: 2.5rem;">
             <div style="line-height: 1;"><i data-lucide="{{ performance_note.icon }}" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
             <div>
-                <h3 style="font-size: 1.5rem; margin-bottom: 0.5rem; font-weight: 800;">{{ performance_note.title }}</h3>
+                <h3 style="font-size: 1.5rem; margin-bottom: 0.5rem; font-weight: 600;">{{ performance_note.title }}</h3>
                 <p style="opacity: 0.9; font-size: 1rem; line-height: 1.5;">{{ performance_note.text }}</p>
                 {% if show_tour %}<span class="tour-tip" data-tour-step="4" hidden>Personalized tips based on your current performance — check back here for guidance on what to improve.</span>{% endif %}
             </div>
@@ -306,12 +187,17 @@
                             Poster: <strong>@{{ project.poster.username }}</strong> | Category: <strong>{{ project.category|default:"General" }}</strong>
                         </p>
                     </div>
-                    <a href="{% url 'problems:detail' project.id %}" class="btn btn-secondary" style="padding: 0.5rem 1.25rem;">View Details &rarr;</a>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        {% if project.status == 'assigned' or project.status == 'completed' %}
+                        <a href="{% url 'problems:milestones' project.id %}" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Milestones</a>
+                        {% endif %}
+                        <a href="{% url 'problems:detail' project.id %}" class="btn btn-secondary" style="padding: 0.5rem 1.25rem;">View Details &rarr;</a>
+                    </div>
                 </div>
 
                 <!-- Progress Slider Display -->
                 <div style="margin-top: 1rem;">
-                    <div style="display: flex; justify-content: space-between; font-weight: 700; font-size: 0.9rem; margin-bottom: 0.5rem;">
+                    <div style="display: flex; justify-content: space-between; font-weight: 500; font-size: 0.9rem; margin-bottom: 0.5rem;">
                         <span>Completion Progress</span>
                         <span style="color: var(--primary);">{{ project.current_progress|default:0 }}%</span>
                     </div>
@@ -320,37 +206,6 @@
                     </div>
                 </div>
 
-                <!-- Update Progress Form -->
-                {% if project.status == 'assigned' or project.status == 'in_progress' %}
-                    <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 0.5rem;">
-                        <button onclick="toggleProgressForm({{ project.id }})" class="btn btn-secondary" style="padding: 0.4rem 1rem; font-size: 0.85rem;">Update Progress</button>
-                        
-                        <form id="progress-form-{{ project.id }}" style="display: none; margin-top: 1rem; background-color: var(--background); padding: 1.5rem; border-radius: var(--radius-md);" method="POST" enctype="multipart/form-data" action="{% url 'problems:progress_create' %}">
-                            {% csrf_token %}
-                            <input type="hidden" name="problem" value="{{ project.id }}">
-
-                            <div class="form-group">
-                                <label class="form-label">Completion Status</label>
-                                <select name="percentage" class="form-control">
-                                    <option value="0" {% if project.current_progress == 0 %}selected{% endif %}>0% - Accepted terms</option>
-                                    <option value="30" {% if project.current_progress == 30 %}selected{% endif %}>30% - Layout / Planning complete</option>
-                                    <option value="50" {% if project.current_progress == 50 %}selected{% endif %}>50% - Halfway code complete</option>
-                                    <option value="80" {% if project.current_progress == 80 %}selected{% endif %}>80% - Core features implemented / Testing</option>
-                                    <option value="100" {% if project.current_progress == 100 %}selected{% endif %}>100% - Fully Finished / Deliverables ready</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Progress Note</label>
-                                <textarea name="note" required class="form-control" rows="3" placeholder="Explain what milestones were reached..."></textarea>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Attachment (optional)</label>
-                                <input type="file" name="attachment" class="form-control">
-                            </div>
-                            <button type="submit" class="btn btn-primary">Submit Progress Log</button>
-                        </form>
-                    </div>
-                {% endif %}
             </div>
         {% endfor %}
     {% else %}
@@ -410,7 +265,7 @@
                         <span style="font-size: 0.85rem; color: var(--text-muted);">
                             <i data-lucide="crown" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Lead: <strong>@{{ team.leader.username }}</strong> {% include "partials/verified_badge.html" with badge_user=team.leader %}
                         </span>
-                        <a href="{% url 'teams:detail' team.id %}" style="font-weight: 700; color: var(--primary); text-decoration: none; font-size: 0.9rem;">View Team &rarr;</a>
+                        <a href="{% url 'teams:detail' team.id %}" style="font-weight: 500; color: var(--primary); text-decoration: none; font-size: 0.9rem;">View Team &rarr;</a>
                     </div>
                 </div>
             {% endfor %}
@@ -454,7 +309,7 @@
 </div>
 
 <div style="display: flex; justify-content: flex-end; margin-bottom: 2rem;">
-    <a href="{% url 'problems:post' %}" class="btn btn-primary" data-tour-anchor style="font-weight: 800;">+ Post New Problem
+    <a href="{% url 'problems:post' %}" class="btn btn-primary" data-tour-anchor>+ Post New Problem
         {% if show_tour %}<span class="tour-tip" data-tour-step="2" hidden>Click here anytime to describe a new challenge and get it in front of verified developers.</span>{% endif %}
     </a>
 </div>
@@ -539,7 +394,7 @@
 {% if is_admin %}
 <!-- Item 7: analytics charts (self-hosted Chart.js, no CDN dependency) -->
 <script src="{% static 'vendor/chartjs/chart.umd.min.js' %}?v=1.0.0"></script>
-<script src="{% static 'js/dashboard-charts.js' %}?v=1.0.1"></script>
+<script src="{% static 'js/dashboard-charts.js' %}?v=1.0.8"></script>
 {% endif %}
 
 {% if show_tour %}
@@ -579,12 +434,6 @@
         }
     }
 
-    // Toggle developer progress updates form
-    function toggleProgressForm(projectId) {
-        const form = document.getElementById(`progress-form-${projectId}`);
-        form.style.display = form.style.display === 'none' ? 'block' : 'none';
-    }
-
     // Handle invitation response
     function handleInvitation(id, action) {
         fetch(`/api/teams/invitations/${id}/respond/`, {
@@ -605,25 +454,6 @@
         });
     }
 
-    // Handle proposals approvals (for Admin)
-    function handleApplicationAction(appId, action) {
-        fetch(`/api/problems/applications/${appId}/respond/`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': '{{ csrf_token }}'
-            },
-            body: JSON.stringify({ action: action })
-        })
-        .then(res => {
-            if (res.ok) {
-                showToast(`Proposal ${action === 'approve' ? 'approved' : 'rejected'}!`, 'success');
-                setTimeout(() => window.location.reload(), 1200);
-            } else {
-                res.json().then(data => showToast(data.error || 'Failed to process application', 'error'));
-            }
-        });
-    }
 
 </script>
 {% endblock %}

@@ -12,10 +12,10 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Custom Theme CSS with cache busting -->
-    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.0.5">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=1.0.7">
 
     <!-- Icon set (item 5): self-hosted Lucide, used everywhere via <i data-lucide="..."> -->
     <script src="{% static 'vendor/lucide/lucide.min.js' %}?v=1.0.0"></script>
@@ -61,11 +61,11 @@
             </div>
 
             <nav class="sidebar-nav">
-                <a href="{% url 'dashboard' %}" class="sidebar-link {% if url_name == 'dashboard' %}active{% endif %}">
+                <a href="{% url 'dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
                     <i data-lucide="layout-dashboard" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                     Dashboard
                 </a>
-                <a href="{% url 'problems:list' %}" class="sidebar-link {% if 'problems' in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">
+                <a href="{% url 'problems:list' %}" class="sidebar-link {% if 'problems' in request.path and '/admin/' not in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">
                     <i data-lucide="clipboard-list" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                     Problems
                 </a>
@@ -74,6 +74,18 @@
                     <a href="{% url 'problems:post' %}" class="sidebar-link {% if 'problems/post' in request.path %}active{% endif %}">
                         <i data-lucide="circle-plus" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                         Post a Problem
+                    </a>
+                    <a href="{% url 'problems:poster_funding_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'poster_funding_list' %}active{% endif %}">
+                        <i data-lucide="banknote" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Fund My Projects
+                    </a>
+                    <a href="{% url 'problems:poster_pending_milestones' %}" class="sidebar-link {% if request.resolver_match.url_name == 'poster_pending_milestones' %}active{% endif %}">
+                        <i data-lucide="flag" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Milestones Awaiting Me
+                    </a>
+                    <a href="{% url 'problems:poster_pending_proposals' %}" class="sidebar-link {% if request.resolver_match.url_name == 'poster_pending_proposals' %}active{% endif %}">
+                        <i data-lucide="clipboard-check" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Developer Proposals
                     </a>
                 {% endif %}
 
@@ -84,17 +96,45 @@
                     </a>
                 {% endif %}
 
-                <a href="{% url 'notifications:list' %}" class="sidebar-link {% if url_name == 'list' and 'notifications' in request.path %}active{% endif %}">
+                <a href="{% url 'notifications:list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'list' and 'notifications' in request.path %}active{% endif %}">
                     <i data-lucide="bell" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                     Notifications
                     <span id="notification-badge" class="badge-completed" style="margin-left: auto; padding: 0.15rem 0.45rem; font-size: 0.65rem; border-radius: 999px; display: none;">0</span>
                 </a>
+                <a href="{% url 'problems:payment_history' %}" class="sidebar-link {% if request.resolver_match.url_name == 'payment_history' %}active{% endif %}">
+                    <i data-lucide="receipt" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                    Payment History
+                </a>
 
                 {% if request.user.role == 'admin' or request.user.is_staff %}
                     <div class="sidebar-section-label">Admin</div>
-                    <a href="{% url 'user_admin_list' %}?verification=unverified" class="sidebar-link {% if url_name == 'user_admin_list' %}active{% endif %}">
+                    <a href="{% url 'problems:proposals_admin_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'proposals_admin_list' %}active{% endif %}">
+                        <i data-lucide="clipboard-check" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Project Proposals
+                    </a>
+                    <a href="{% url 'user_admin_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'user_admin_list' and request.GET.verification != 'unverified' %}active{% endif %}">
+                        <i data-lucide="users" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Manage Users
+                    </a>
+                    <a href="{% url 'user_admin_list' %}?verification=unverified" class="sidebar-link {% if request.resolver_match.url_name == 'user_admin_list' and request.GET.verification == 'unverified' %}active{% endif %}">
                         <i data-lucide="shield-check" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
                         Unverified Users
+                    </a>
+                    <a href="{% url 'problems:problem_admin_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'problem_admin_list' %}active{% endif %}">
+                        <i data-lucide="clipboard-list" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Manage Problems
+                    </a>
+                    <a href="{% url 'teams:team_admin_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'team_admin_list' %}active{% endif %}">
+                        <i data-lucide="users-round" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Manage Teams
+                    </a>
+                    <a href="{% url 'problems:escrow_admin_list' %}" class="sidebar-link {% if request.resolver_match.url_name == 'escrow_admin_list' %}active{% endif %}">
+                        <i data-lucide="banknote" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        Manage Escrows
+                    </a>
+                    <a href="{% url 'problems:github_sync_status' %}" class="sidebar-link {% if request.resolver_match.url_name == 'github_sync_status' %}active{% endif %}">
+                        <i data-lucide="git-fork" style="width:18px;height:18px;flex-shrink:0;" aria-hidden="true"></i>
+                        GitHub Sync Status
                     </a>
                 {% endif %}
             </nav>
@@ -145,11 +185,11 @@
 
             <nav>
                 <ul class="nav-links">
-                    <li><a href="{% url 'home' %}" class="nav-link {% if url_name == 'home' %}active{% endif %}">Home</a></li>
-                    <li><a href="{% url 'problems:list' %}" class="nav-link {% if 'problems' in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">Problems</a></li>
+                    <li><a href="{% url 'home' %}" class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}">Home</a></li>
+                    <li><a href="{% url 'problems:list' %}" class="nav-link {% if 'problems' in request.path and '/admin/' not in request.path and 'chat' not in request.path and 'post' not in request.path %}active{% endif %}">Problems</a></li>
 
                     {% if request.user.is_authenticated %}
-                        <li><a href="{% url 'dashboard' %}" class="nav-link {% if url_name == 'dashboard' %}active{% endif %}">Dashboard</a></li>
+                        <li><a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a></li>
 
                         <li>
                             <a href="{% url 'notifications:list' %}" class="nav-link" style="position: relative; display: flex; align-items: center;" aria-label="Notifications">
@@ -178,7 +218,7 @@
                             </div>
                         </li>
                     {% else %}
-                        <li><a href="{% url 'login' %}" class="nav-link {% if url_name == 'login' %}active{% endif %}">Login</a></li>
+                        <li><a href="{% url 'login' %}" class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}">Login</a></li>
                         <li><a href="{% url 'register' %}" class="btn btn-primary" style="padding: 0.5rem 1.25rem;">Get Started</a></li>
                     {% endif %}
 
@@ -224,8 +264,12 @@
 
     {% if request.user.is_authenticated %}
     <!-- Notifications Service Script -->
+    {% if request.user.browser_notifications %}
     <script>
-        // Poll unread notifications using the existing API endpoint
+        // Poll unread notifications using the existing API endpoint. Settings:
+        // Browser Notifications — this whole poller is skipped entirely when
+        // the user has turned it off, so the badge simply stays as last
+        // rendered server-side and never live-updates.
         function checkNotifications() {
             fetch('/api/notifications/')
                 .then(response => response.json())
@@ -249,6 +293,7 @@
         checkNotifications();
         setInterval(checkNotifications, 15000);
     </script>
+    {% endif %}
     {% endif %}
 
     <!-- Render every <i data-lucide="..."> icon on the page (item 5). Call
@@ -284,8 +329,8 @@
                 var toast = document.createElement('div');
                 toast.setAttribute('role', 'status');
                 toast.style.cssText =
-                    'pointer-events:auto;width:100%;box-sizing:border-box;padding:0.85rem 1.1rem;border-radius:10px;' +
-                    'background:' + colors.bg + ';color:' + colors.text + ';font-size:0.9rem;font-weight:600;' +
+                    'pointer-events:auto;width:100%;box-sizing:border-box;padding:0.85rem 1.1rem;border-radius:4px;' +
+                    'background:' + colors.bg + ';color:' + colors.text + ';font-size:0.9rem;font-weight:500;' +
                     'box-shadow:0 8px 24px rgba(0,0,0,0.18);display:flex;align-items:center;justify-content:space-between;gap:0.75rem;' +
                     'opacity:0;transform:translateY(-12px);transition:opacity 0.25s ease, transform 0.25s ease;';
 

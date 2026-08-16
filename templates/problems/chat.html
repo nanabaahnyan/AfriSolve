@@ -14,35 +14,43 @@
     padding: 1.5rem 2rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 0.45rem;
     background: var(--bg-secondary);
   }
   .msg-bubble {
     max-width: 65%;
-    padding: 0.75rem 1rem;
-    border-radius: 12px;
+    padding: 0.5rem 0.75rem 0.35rem 0.75rem;
+    border-radius: 4px;
     font-size: 0.9rem;
-    line-height: 1.6;
+    line-height: 1.45;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   }
-  .msg-mine { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; align-self: flex-end; }
-  .msg-theirs { background: var(--card-bg); color: var(--text-primary); border: 1px solid var(--border); border-bottom-left-radius: 4px; align-self: flex-start; }
+  .msg-mine { background: var(--accent); color: #fff; border-bottom-right-radius: 3px; align-self: flex-end; margin-top: 0.4rem; }
+  .msg-theirs { background: var(--card-bg); color: var(--text-primary); border: 1px solid var(--border); border-bottom-left-radius: 3px; align-self: flex-start; margin-top: 0.4rem; }
   .msg-system { align-self: center; max-width: 80%; text-align: center; }
   .msg-system .bubble-inner {
     background: var(--accent-light);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 4px;
     padding: 0.75rem 1.25rem;
     color: var(--accent);
     font-size: 0.825rem;
-    font-weight: 600;
+    font-weight: 400;
   }
   .meta-row {
     font-size: 0.7rem;
-    font-weight: 700;
+    font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-bottom: 0.3rem;
     opacity: 0.7;
+  }
+  .msg-time {
+    display: block;
+    text-align: right;
+    font-size: 0.68rem;
+    opacity: 0.7;
+    margin-top: 0.2rem;
   }
   .escrow-panel {
     background: var(--card-bg);
@@ -57,11 +65,11 @@
   .escrow-badge {
     display: inline-block;
     font-size: 0.7rem;
-    font-weight: 800;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     padding: 0.2rem 0.6rem;
-    border-radius: 6px;
+    border-radius: 4px;
   }
   .reply-banner {
     background: var(--accent-light);
@@ -87,7 +95,7 @@
     <!-- Top bar -->
     <div style="background:var(--card-bg);border-bottom:1px solid var(--border);padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
       <a href="{% url 'problems:detail' problem.pk %}"
-        style="display:flex;align-items:center;gap:0.5rem;color:var(--accent);font-weight:700;text-decoration:none;background:var(--accent-light);padding:0.5rem 1rem;border-radius:8px;font-size:0.875rem;">
+        style="display:flex;align-items:center;gap:0.5rem;color:var(--accent);font-weight:500;text-decoration:none;background:var(--accent-light);padding:0.5rem 1rem;border-radius:4px;font-size:0.875rem;">
         <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
         </svg>
@@ -95,16 +103,16 @@
       </a>
       <div style="display:flex;align-items:center;gap:1.5rem;">
         <a href="{% url 'problems:milestones' problem.pk %}"
-          style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);text-decoration:none;background:var(--bg-secondary);border:1px solid var(--border);padding:0.4rem 0.8rem;border-radius:8px;">
+          style="font-size:0.75rem;font-weight:500;color:var(--text-secondary);text-decoration:none;background:var(--bg-secondary);border:1px solid var(--border);padding:0.4rem 0.8rem;border-radius:4px;">
           Milestones
         </a>
         <div style="display:flex;align-items:center;gap:0.5rem;">
           <div style="width:10px;height:10px;background:var(--success);border-radius:50%;animation:pulse 2s infinite;"></div>
-          <span style="font-size:0.8rem;font-weight:800;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-primary);">Live Chat</span>
+          <span style="font-size:0.8rem;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-primary);">Live Chat</span>
         </div>
         {% if escrow %}
         <button onclick="toggleEscrow()" id="escrow-toggle-btn"
-          style="background:var(--bg-secondary);border:1px solid var(--border);color:var(--text-secondary);font-size:0.75rem;font-weight:700;padding:0.4rem 0.8rem;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:0.35rem;">
+          style="background:var(--bg-secondary);border:1px solid var(--border);color:var(--text-secondary);font-size:0.75rem;font-weight:500;padding:0.4rem 0.8rem;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:0.35rem;">
           <i data-lucide="banknote" style="width:14px;height:14px;" aria-hidden="true"></i> Escrow Panel <i id="escrow-toggle-chevron" data-lucide="chevron-up" style="width:14px;height:14px;" aria-hidden="true"></i>
         </button>
         {% endif %}
@@ -113,9 +121,9 @@
 
     <!-- Chat header strip -->
     <div style="background:var(--card-bg);border-bottom:1px solid var(--border);padding:0.85rem 2rem;display:flex;align-items:center;gap:1rem;flex-shrink:0;">
-      <div style="background:var(--accent);color:#fff;padding:0.6rem;border-radius:8px;display:flex;"><i data-lucide="message-square" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i></div>
+      <div style="background:var(--accent);color:#fff;padding:0.6rem;border-radius:4px;display:flex;"><i data-lucide="message-square" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i></div>
       <div>
-        <div style="font-weight:800;color:var(--text-primary);font-size:0.95rem;">{{ problem.title }}</div>
+        <div style="font-weight:600;color:var(--text-primary);font-size:0.95rem;">{{ problem.title }}</div>
         <div style="font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;">Project Conversation</div>
       </div>
     </div>
@@ -127,7 +135,7 @@
         <div style="display:flex;align-items:center;gap:0.75rem;">
           <i data-lucide="handshake" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
           <div>
-            <div style="font-weight:800;font-size:0.875rem;color:var(--text-primary);">Escrow Agreement Pending</div>
+            <div style="font-weight:600;font-size:0.875rem;color:var(--text-primary);">Escrow Agreement Pending</div>
             <div style="font-size:0.775rem;color:var(--text-muted);">
               {% if is_admin %}
                 Set the agreed cost and whether the poster funds 70% or 100% upfront once both parties agree on price in chat.
@@ -142,7 +150,7 @@
           Propose Escrow Agreement
         </button>
         {% else %}
-        <span style="background:var(--accent-light);color:var(--accent);padding:0.4rem 1rem;border-radius:8px;font-size:0.78rem;font-weight:700;display:inline-flex;align-items:center;gap:0.3rem;"><i data-lucide="hourglass" style="width:13px;height:13px;" aria-hidden="true"></i> Awaiting Admin Setup</span>
+        <span style="background:var(--accent-light);color:var(--accent);padding:0.4rem 1rem;border-radius:4px;font-size:0.78rem;font-weight:600;display:inline-flex;align-items:center;gap:0.3rem;"><i data-lucide="hourglass" style="width:13px;height:13px;" aria-hidden="true"></i> Awaiting Admin Setup</span>
         {% endif %}
       </div>
       {% else %}
@@ -184,7 +192,7 @@
           {% endif %}
 
           {% if escrow.status == 'agreed' or escrow.status == 'awaiting_topup' %}
-            <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.78rem;color:var(--accent);font-weight:700;text-decoration:underline;display:inline-flex;align-items:center;gap:0.3rem;"><i data-lucide="file-text" style="width:14px;height:14px;" aria-hidden="true"></i> Download Agreement PDF</a>
+            <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.78rem;color:var(--accent);font-weight:500;text-decoration:underline;display:inline-flex;align-items:center;gap:0.3rem;"><i data-lucide="file-text" style="width:14px;height:14px;" aria-hidden="true"></i> Download Agreement PDF</a>
 
             {% if is_poster %}
               {% if not escrow.poster_agreed %}
@@ -208,7 +216,7 @@
                 I have read and digitally agree to the Project Agreement & <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
               </label>
               {% else %}
-              <span style="background:var(--info-bg);color:var(--info);border:1px solid var(--info);padding:0.4rem 0.9rem;border-radius:8px;font-size:0.78rem;font-weight:700;">
+              <span style="background:var(--info-bg);color:var(--info);border:1px solid var(--info);padding:0.4rem 0.9rem;border-radius:4px;font-size:0.78rem;font-weight:600;">
                 <i data-lucide="hourglass" style="width:13px;height:13px;vertical-align:-2px;" aria-hidden="true"></i> Awaiting poster's payment — you pay nothing upfront
               </span>
               {% endif %}
@@ -225,13 +233,13 @@
 
           {% if escrow.forfeited_party %}
             {% if escrow.status == 'forfeited_by_poster' or escrow.status == 'forfeited_by_developer' %}
-            <span style="color:var(--success);font-weight:700;font-size:0.8rem;"><i data-lucide="check" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Forfeiture processed — remaining balance transferred.</span>
+            <span style="color:var(--success);font-weight:400;font-size:0.8rem;"><i data-lucide="check" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Forfeiture processed — remaining balance transferred.</span>
             {% elif is_admin %}
             <button onclick="handleForfeitEscrow('{{ escrow.id }}')" class="btn" style="background:var(--danger);color:#fff;font-size:0.8rem;padding:0.5rem 1.25rem;">
               <i data-lucide="hand-coins" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Process Forfeiture/Refund ({{ escrow.forfeited_party }} quit)
             </button>
             {% else %}
-            <span style="color:var(--danger);font-weight:700;font-size:0.8rem;"><i data-lucide="triangle-alert" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Forfeiture reported ({{ escrow.forfeited_party }}) — awaiting admin review.</span>
+            <span style="color:var(--danger);font-weight:400;font-size:0.8rem;"><i data-lucide="triangle-alert" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Forfeiture reported ({{ escrow.forfeited_party }}) — awaiting admin review.</span>
             {% endif %}
           {% endif %}
 
@@ -245,11 +253,11 @@
           {% endif %}
 
           {% if escrow.status == 'completed' %}
-          <span style="color:var(--success);font-weight:800;font-size:0.875rem;display:inline-flex;align-items:center;gap:0.35rem;"><i data-lucide="trophy" style="width:16px;height:16px;" aria-hidden="true"></i> Contract Settled — {{ escrow.amount_released|floatformat:0 }} GHS released</span>
+          <span style="color:var(--success);font-weight:500;font-size:0.875rem;display:inline-flex;align-items:center;gap:0.35rem;"><i data-lucide="trophy" style="width:16px;height:16px;" aria-hidden="true"></i> Contract Settled — {{ escrow.amount_released|floatformat:0 }} GHS released</span>
           {% endif %}
 
           {% if escrow.status == 'disputed' %}
-          <span style="color:var(--danger);font-weight:800;font-size:0.875rem;display:inline-flex;align-items:center;gap:0.35rem;"><i data-lucide="triangle-alert" style="width:16px;height:16px;" aria-hidden="true"></i> Frozen in Dispute</span>
+          <span style="color:var(--danger);font-weight:500;font-size:0.875rem;display:inline-flex;align-items:center;gap:0.35rem;"><i data-lucide="triangle-alert" style="width:16px;height:16px;" aria-hidden="true"></i> Frozen in Dispute</span>
           {% endif %}
         </div>
       </div>
@@ -261,31 +269,32 @@
       {% if chat_messages %}
         {% for msg in chat_messages %}
           {% if msg.content|slice:":7" == "SYSTEM:" %}
-          <div class="msg-system">
+          <div class="msg-system" data-msg-id="{{ msg.id }}">
             <div class="bubble-inner">
-              <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;display:flex;align-items:center;gap:0.3rem;"><i data-lucide="megaphone" style="width:12px;height:12px;" aria-hidden="true"></i> System Notification</div>
+              <div style="font-weight:600;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;display:flex;align-items:center;gap:0.3rem;"><i data-lucide="megaphone" style="width:12px;height:12px;" aria-hidden="true"></i> System Notification</div>
               {{ msg.content|slice:"7:" }}
               <div style="font-size:0.7rem;opacity:0.6;margin-top:0.35rem;">{{ msg.created_at|time:"H:i" }}</div>
             </div>
           </div>
           {% elif msg.sender == request.user %}
-          <div class="msg-mine" style="align-self:flex-end;">
-            <div class="meta-row" style="text-align:right;">You · {{ msg.created_at|time:"H:i" }}</div>
+          <div class="msg-bubble msg-mine" data-msg-id="{{ msg.id }}" style="align-self:flex-end;">
             {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
             {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:#fff;text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;" aria-hidden="true"></i> {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
+            <span class="msg-time">{{ msg.created_at|time:"H:i" }}</span>
           </div>
           {% else %}
-          <div class="msg-theirs" style="align-self:flex-start;">
-            <div class="meta-row">{{ msg.sender.username }} {% include "partials/verified_badge.html" with badge_user=msg.sender %} · {{ msg.created_at|time:"H:i" }}</div>
+          <div class="msg-bubble msg-theirs" data-msg-id="{{ msg.id }}" style="align-self:flex-start;">
+            <div class="meta-row">{{ msg.sender.username }} {% include "partials/verified_badge.html" with badge_user=msg.sender %}</div>
             {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
             {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:var(--accent);text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;" aria-hidden="true"></i> {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
+            <span class="msg-time">{{ msg.created_at|time:"H:i" }}</span>
           </div>
           {% endif %}
         {% endfor %}
       {% else %}
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0.4;">
         <div style="margin-bottom:1rem;"><i data-lucide="hand" style="width:3.5rem;height:3.5rem;" aria-hidden="true"></i></div>
-        <p style="font-weight:800;font-size:1.1rem;color:var(--text-primary);">Start the conversation!</p>
+        <p style="font-weight:600;font-size:1.1rem;color:var(--text-primary);">Start the conversation!</p>
         <p style="font-size:0.875rem;color:var(--text-secondary);">Discuss project requirements and share updates here.</p>
       </div>
       {% endif %}
@@ -295,7 +304,7 @@
     <!-- Reply banner (hidden by default) -->
     <div class="reply-banner" id="reply-banner" style="display:none;">
       <div>
-        <div style="font-size:0.7rem;font-weight:800;text-transform:uppercase;letter-spacing:0.07em;color:var(--accent);">Replying to <span id="reply-to-name"></span></div>
+        <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:var(--accent);">Replying to <span id="reply-to-name"></span></div>
         <div id="reply-to-text" style="color:var(--text-secondary);font-size:0.875rem;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
       </div>
       <button onclick="cancelReply()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;" aria-label="Cancel reply"><i data-lucide="x" style="width:1.1rem;height:1.1rem;" aria-hidden="true"></i></button>
@@ -310,11 +319,11 @@
           <input type="file" id="msg-attachment" style="display:none;" onchange="document.getElementById('attachment-name').textContent = this.files[0] ? this.files[0].name : '';">
         </label>
         <input type="text" id="msg-input" placeholder="Type your message here..."
-          style="flex:1;background:var(--bg-secondary);border:2px solid var(--border);border-radius:10px;padding:0.9rem 1.25rem;color:var(--text-primary);font-size:0.9rem;outline:none;transition:border-color 0.2s;"
+          style="flex:1;background:var(--bg-secondary);border:2px solid var(--border);border-radius:4px;padding:0.9rem 1.25rem;color:var(--text-primary);font-size:0.9rem;outline:none;transition:border-color 0.2s;"
           onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'">
         <span id="attachment-name" style="font-size:0.75rem;color:var(--text-muted);max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
         <button type="submit" id="send-btn" class="btn btn-primary"
-          style="width:3rem;height:3rem;padding:0;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          style="width:3rem;height:3rem;padding:0;border-radius:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
           <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
           </svg>
@@ -329,12 +338,12 @@
 <div id="propose-modal" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:1rem;">
   <div class="card" style="max-width:480px;width:100%;padding:2rem;position:relative;">
     <button onclick="closeProposeModal()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;color:var(--text-muted);cursor:pointer;" aria-label="Close"><i data-lucide="x" style="width:1.3rem;height:1.3rem;" aria-hidden="true"></i></button>
-    <h3 style="font-size:1.35rem;font-weight:800;color:var(--text-primary);margin-bottom:0.25rem;">Propose Escrow Agreement</h3>
-    <p style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;font-weight:700;margin-bottom:1.5rem;">Step 1: Set Agreed Project Value</p>
+    <h3 style="font-size:1.35rem;font-weight:600;color:var(--text-primary);margin-bottom:0.25rem;">Propose Escrow Agreement</h3>
+    <p style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;font-weight:600;margin-bottom:1.5rem;">Step 1: Set Agreed Project Value</p>
     <div class="form-group">
       <label class="form-label">Agreed Project Cost (GHS)</label>
       <input type="number" id="agreed-cost-input" min="1" placeholder="E.g., 2500"
-        class="form-control" style="font-size:1.1rem;font-weight:700;"
+        class="form-control" style="font-size:1.1rem;font-weight:600;"
         oninput="updateDepositPreview()">
     </div>
     <div class="form-group">
@@ -348,12 +357,12 @@
         </label>
       </div>
     </div>
-    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:1rem;font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.5rem;">
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:4px;padding:1rem;font-size:0.82rem;color:var(--text-secondary);margin-bottom:1.5rem;">
       <div style="display:flex;justify-content:space-between;margin-bottom:0.4rem;">
         <span>Poster Upfront Deposit:</span>
         <strong id="poster-dep" style="color:var(--accent);">0 GHS</strong>
       </div>
-      <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:0.4rem;font-weight:700;color:var(--text-primary);">
+      <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:0.4rem;font-weight:600;color:var(--text-primary);">
         <span>Developer Pays Upfront:</span>
         <strong>0 GHS</strong>
       </div>
@@ -397,15 +406,27 @@ function connectChatSocket() {
     // keep showing whatever they were at page load for anyone who didn't
     // trigger the change themselves. Reload so they reflect the live DB
     // state, matching how every escrow action already reloads for the party
-    // who performed it.
+    // who performed it — but never while a Paystack checkout window is open,
+    // since a reload would silently kill it mid-payment.
     if (data.content && data.content.startsWith('SYSTEM:')) {
-      setTimeout(() => location.reload(), 1500);
+      setTimeout(reloadWhenPaystackClosed, 1500);
     }
   };
 
   chatSocket.onclose = () => {
     if (!pollFallback) pollFallback = setInterval(refreshMessages, 5000);
   };
+}
+
+// A page reload while Paystack's checkout iframe is open silently kills the
+// in-progress payment — so any reload that isn't the direct result of the
+// user's own action (deposit/topup callback) must wait until it's closed.
+function reloadWhenPaystackClosed() {
+  if (document.querySelector('.paystack-embed-container')) {
+    setTimeout(reloadWhenPaystackClosed, 1000);
+  } else {
+    location.reload();
+  }
 }
 
 function appendMessageBubble(msg) {
@@ -415,20 +436,22 @@ function appendMessageBubble(msg) {
   const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const wrapper = document.createElement('div');
+  wrapper.dataset.msgId = msg.id;
 
   if (msg.content && msg.content.startsWith('SYSTEM:')) {
     wrapper.className = 'msg-system';
     wrapper.innerHTML = `<div class="bubble-inner">
-      <div style="font-weight:800;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;display:flex;align-items:center;gap:0.3rem;"><i data-lucide="megaphone" style="width:12px;height:12px;"></i> System Notification</div>
+      <div style="font-weight:600;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:0.35rem;opacity:0.8;display:flex;align-items:center;gap:0.3rem;"><i data-lucide="megaphone" style="width:12px;height:12px;"></i> System Notification</div>
       ${escapeHtml(msg.content.slice(7))}
       <div style="font-size:0.7rem;opacity:0.6;margin-top:0.35rem;">${time}</div>
     </div>`;
   } else {
-    wrapper.className = isMine ? 'msg-mine' : 'msg-theirs';
+    wrapper.className = 'msg-bubble ' + (isMine ? 'msg-mine' : 'msg-theirs');
     wrapper.style.alignSelf = isMine ? 'flex-end' : 'flex-start';
-    let inner = `<div class="meta-row" ${isMine ? 'style="text-align:right;"' : ''}>${isMine ? 'You' : escapeHtml(msg.sender_username)} · ${time}</div>`;
+    let inner = isMine ? '' : `<div class="meta-row">${escapeHtml(msg.sender_username)}</div>`;
     if (msg.content) inner += `<p style="white-space:pre-wrap;margin:0;">${escapeHtml(msg.content)}</p>`;
     if (msg.attachment_url) inner += `<a href="${msg.attachment_url}" target="_blank" style="color:${isMine ? '#fff' : 'var(--accent)'};text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;"></i> Attachment</a>`;
+    inner += `<span class="msg-time">${time}</span>`;
     wrapper.innerHTML = inner;
   }
 
@@ -450,8 +473,22 @@ async function refreshMessages() {
     const data = await res.json();
     const msgs = data.results || data;
     const container = document.getElementById('chat-messages');
-    const existingCount = container.querySelectorAll('[data-msg-id]').length;
-    if (msgs.length > existingCount) location.reload(); // simple refresh on new messages
+    const existingIds = new Set(
+      Array.from(container.querySelectorAll('[data-msg-id]')).map((el) => el.dataset.msgId)
+    );
+
+    let sawSystemMessage = false;
+    msgs.forEach((msg) => {
+      if (!existingIds.has(String(msg.id))) {
+        appendMessageBubble(msg);
+        if (msg.content && msg.content.startsWith('SYSTEM:')) sawSystemMessage = true;
+      }
+    });
+
+    // Same reasoning as the WebSocket path — a SYSTEM message means escrow/
+    // milestone figures need a real reload, deferred until any open
+    // Paystack checkout window closes.
+    if (sawSystemMessage) setTimeout(reloadWhenPaystackClosed, 1500);
   } catch(e) {}
 }
 
@@ -568,39 +605,79 @@ async function handleForfeitEscrow(escrowId) {
 // Item 4: only the poster ever pays — either the initial deposit (70%/100%)
 // or a top-up of the remaining balance. `txType` is 'deposit' or 'topup'.
 function handlePaystackPayment(txType, escrowId, amount) {
-  if (typeof PaystackPop === 'undefined') {
-    const s = document.createElement('script');
-    s.src = 'https://js.paystack.co/v1/inline.js';
-    s.onload = () => openPaystack(txType, escrowId, amount);
-    document.body.appendChild(s);
-  } else {
+  if (typeof PaystackPop !== 'undefined') {
     openPaystack(txType, escrowId, amount);
+    return;
   }
+
+  showToast('Loading payment gateway…', 'info');
+
+  // A blocked/failed load here (ad-blockers and privacy extensions commonly
+  // block payment-gateway scripts by pattern) must never fail silently —
+  // the click has to always produce visible feedback one way or the other.
+  let settled = false;
+  const finish = (fn) => { if (!settled) { settled = true; fn(); } };
+  const failLoad = () => finish(() => showToast(
+    'Could not load the Paystack payment gateway. If you use an ad-blocker or ' +
+    'privacy extension, please disable it for this site and try again.', 'error',
+  ));
+
+  const timeoutId = setTimeout(failLoad, 8000);
+
+  const s = document.createElement('script');
+  s.src = 'https://js.paystack.co/v1/inline.js';
+  s.onload = () => {
+    clearTimeout(timeoutId);
+    finish(() => {
+      if (typeof PaystackPop === 'undefined') {
+        failLoad();
+      } else {
+        openPaystack(txType, escrowId, amount);
+      }
+    });
+  };
+  s.onerror = () => { clearTimeout(timeoutId); failLoad(); };
+  document.body.appendChild(s);
 }
 
 function openPaystack(txType, escrowId, amount) {
-  const handler = PaystackPop.setup({
-    key: '{{ paystack_public_key }}',
-    email: '{{ request.user.email }}',
-    amount: Math.round(parseFloat(amount) * 100),
-    currency: 'GHS',
-    // Structured so the Paystack webhook (NFR-06) can identify which escrow/
-    // transaction type a charge.success event belongs to, since we don't
-    // call Initialize Transaction server-side.
-    ref: `escrow_${escrowId}_${txType}_${Date.now()}_{{ request.user.id }}`,
-    callback: async (response) => {
-      const res = await fetch(`/api/problems/escrow/${escrowId}/verify/`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
-        credentials: 'same-origin',
-        body: JSON.stringify({ reference: response.reference }),
-      });
-      if (res.ok) { showToast('Payment verified!', 'success'); setTimeout(() => location.reload(), 1200); }
-      else showToast('Verification failed. Contact admin.', 'error');
-    },
-    onClose: () => showToast('Payment cancelled.', 'info'),
-  });
-  handler.openIframe();
+  try {
+    const handler = PaystackPop.setup({
+      key: '{{ paystack_public_key }}',
+      email: '{{ request.user.email }}',
+      amount: Math.round(parseFloat(amount) * 100),
+      currency: 'GHS',
+      // Structured so the Paystack webhook (NFR-06) can identify which escrow/
+      // transaction type a charge.success event belongs to, since we don't
+      // call Initialize Transaction server-side.
+      ref: `escrow_${escrowId}_${txType}_${Date.now()}_{{ request.user.id }}`,
+      // Must be a plain (non-async) function — Paystack's own client-side
+      // validator checks Object.prototype.toString.call(fn) === "[object
+      // Function]", which is false for async functions (they report as
+      // "[object AsyncFunction]"), so an async callback here gets rejected
+      // with "attribute callback must be a valid function" before the
+      // payment window ever opens.
+      callback: function (response) {
+        fetch(`/api/problems/escrow/${escrowId}/verify/`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+          credentials: 'same-origin',
+          body: JSON.stringify({ reference: response.reference }),
+        }).then(function (res) {
+          if (res.ok) { showToast('Payment verified!', 'success'); setTimeout(() => location.reload(), 1200); }
+          else showToast('Verification failed. Contact admin.', 'error');
+        }).catch(function () {
+          showToast('Verification failed. Contact admin.', 'error');
+        });
+      },
+      onClose: () => showToast('Payment cancelled.', 'info'),
+    });
+    handler.openIframe();
+  } catch (err) {
+    const detail = (err && err.message) ? err.message : String(err);
+    showToast(`Could not open the payment window: ${detail}`, 'error');
+    console.error('Paystack setup/open failed:', err);
+  }
 }
 
 // Propose Modal

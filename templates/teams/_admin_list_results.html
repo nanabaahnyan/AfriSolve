@@ -19,9 +19,11 @@
               {% else %}<span class="badge badge-closed">{{ t.get_status_display }}</span>{% endif %}
             </td>
             <td style="color:var(--text-muted);font-size:0.85rem;">{{ t.created_at|date:"M d, Y" }}</td>
-            <td style="text-align:right;white-space:nowrap;">
-              <a href="{% url 'teams:detail' t.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">View</a>
-              <a href="{% url 'teams:team_admin_delete' t.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+            <td style="text-align:right;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0.4rem;">
+                <a href="{% url 'teams:detail' t.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">View</a>
+                <a href="{% url 'teams:team_admin_delete' t.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+              </div>
             </td>
           </tr>
           {% empty %}

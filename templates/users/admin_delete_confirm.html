@@ -14,7 +14,7 @@
       membership in {{ linked_counts.led_teams|pluralize:"that team,those teams" }} goes away, and they'll be notified.
       {% endif %}
     </p>
-    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:0.85rem;">
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:4px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:0.85rem;">
       <div>Posted problems: <strong>{{ linked_counts.posted_problems }}</strong></div>
       <div>Assigned problems: <strong>{{ linked_counts.assigned_problems }}</strong></div>
       <div>Teams led (will be disbanded): <strong>{{ linked_counts.led_teams }}</strong></div>

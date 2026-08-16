@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from datetime import timedelta
 from django.core.management import call_command
-from problems.models import Problem, Escrow, EscrowTransaction, Message, ProgressUpdate, Milestone
+from problems.models import Problem, Escrow, EscrowTransaction, Message, Milestone
 from problems.escrow_engine import release_milestone, attempt_pending_topup_releases
 from problems.github_sync import parse_owner_repo, GitHubSyncError
 from notifications.models import Notification
@@ -27,7 +27,10 @@ class EscrowMilestoneReleaseTestCase(TestCase):
 
     def setUp(self):
         self.poster = User.objects.create_user(username='esc_poster', password='pass123!', role='poster')
-        self.developer = User.objects.create_user(username='esc_dev', password='pass123!', role='developer')
+        self.developer = User.objects.create_user(
+            username='esc_dev', password='pass123!', role='developer',
+            paystack_recipient_code='RCP_test_esc_dev',
+        )
         self.problem = Problem.objects.create(
             title='Escrow Milestone Project', category='Other', description='d',
             poster=self.poster, assigned_developer=self.developer, status='assigned',
@@ -135,7 +138,10 @@ class EscrowApiFlowTestCase(TestCase):
     def setUp(self):
         self.admin = User.objects.create_user(username='esc_admin', password='pass123!', role='admin', is_staff=True)
         self.poster = User.objects.create_user(username='api_poster', password='pass123!', role='poster')
-        self.developer = User.objects.create_user(username='api_dev', password='pass123!', role='developer')
+        self.developer = User.objects.create_user(
+            username='api_dev', password='pass123!', role='developer',
+            paystack_recipient_code='RCP_test_api_dev',
+        )
         self.problem = Problem.objects.create(
             title='API Flow Project', category='Other', description='d',
             poster=self.poster, assigned_developer=self.developer, status='assigned',
@@ -270,22 +276,59 @@ class MilestoneGitHubSyncTestCase(TestCase):
         self.assertEqual(self.milestone.status, 'submitted')
         self.assertEqual(self.problem.github_repo_url, 'https://github.com/nanabaahnyan/AfriSolve')
 
-    def test_confirm_succeeds_even_if_github_sync_fails(self):
-        self.problem.github_repo_url = 'https://github.com/nanabaahnyan/AfriSolve'
-        self.problem.save()
-        self.milestone.status = 'submitted'
-        self.milestone.save()
-
+    def test_submit_succeeds_even_if_github_sync_fails(self):
+        """GitHub sync is triggered at submit time now (the developer's own
+        progress update), not at confirm time — submitting must still
+        succeed even if the sync can't be enqueued."""
         c = Client()
-        c.login(username='ms_poster', password='pass123!')
+        c.login(username='ms_dev', password='pass123!')
         with patch('problems.tasks.sync_milestone_github_task.delay', side_effect=RuntimeError("no broker")):
-            response = c.post(f'/problems/{self.problem.pk}/milestones/confirm/', {
-                'milestone_id': self.milestone.id,
+            response = c.post(f'/problems/{self.problem.pk}/milestones/submit/', {
+                'milestone_id': self.milestone.id, 'note': 'done',
+                'github_repo_url': 'https://github.com/nanabaahnyan/AfriSolve',
             })
-        self.assertEqual(response.status_code, 302)  # confirm itself succeeds
+        self.assertEqual(response.status_code, 302)  # submit itself succeeds
+        self.milestone.refresh_from_db()
+        self.assertEqual(self.milestone.status, 'submitted')
+        self.assertEqual(self.milestone.github_sync_status, 'failed')
+
+        # Confirming afterward proceeds cleanly and doesn't touch GitHub sync again.
+        poster_c = Client()
+        poster_c.login(username='ms_poster', password='pass123!')
+        response = poster_c.post(f'/problems/{self.problem.pk}/milestones/confirm/', {
+            'milestone_id': self.milestone.id,
+        })
+        self.assertEqual(response.status_code, 302)
         self.milestone.refresh_from_db()
         self.assertEqual(self.milestone.status, 'confirmed')
-        self.assertEqual(self.milestone.github_sync_status, 'failed')
+
+    def test_submit_triggers_github_sync_not_confirm(self):
+        c = Client()
+        c.login(username='ms_dev', password='pass123!')
+        with patch('problems.tasks.sync_milestone_github_task.delay') as mock_delay:
+            c.post(f'/problems/{self.problem.pk}/milestones/submit/', {
+                'milestone_id': self.milestone.id,
+                'github_repo_url': 'https://github.com/nanabaahnyan/AfriSolve',
+            })
+        mock_delay.assert_called_once_with(self.milestone.id)
+
+    def test_zero_weight_milestone_auto_confirms_on_submit(self):
+        """A 0%-weight milestone (e.g. the auto-created kickoff checkpoint)
+        carries no payment, so it's confirmed automatically on submission —
+        no poster/admin review step needed."""
+        kickoff = Milestone.objects.create(
+            problem=self.problem, title='Kickoff', percentage_weight=decimal.Decimal('0.00'), order=0,
+        )
+        c = Client()
+        c.login(username='ms_dev', password='pass123!')
+        with patch('problems.tasks.sync_milestone_github_task.delay'):
+            response = c.post(f'/problems/{self.problem.pk}/milestones/submit/', {
+                'milestone_id': kickoff.id,
+                'github_repo_url': 'https://github.com/nanabaahnyan/AfriSolve',
+            })
+        self.assertEqual(response.status_code, 302)
+        kickoff.refresh_from_db()
+        self.assertEqual(kickoff.status, 'confirmed')
 
     def test_admin_retry_requeues_sync(self):
         self.milestone.github_sync_status = 'failed'

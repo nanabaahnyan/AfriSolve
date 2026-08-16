@@ -4,6 +4,9 @@ __pycache__/
 .env
 media/
 
+# Contains plaintext credentials — never commit
+users.docx
+
 # Celery beat runtime state
 celerybeat-schedule*
 

@@ -7,14 +7,14 @@
     {% if request.user.role != 'poster' and not request.user.is_staff %}
     <div class="card" style="text-align:center;padding:3rem 2rem;">
       <div style="margin-bottom:1rem;"><i data-lucide="lock" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
-      <h2 style="font-size:1.4rem;font-weight:800;color:var(--text-primary);margin-bottom:0.75rem;">Posters Only</h2>
+      <h2 style="font-size:1.4rem;font-weight:600;color:var(--text-primary);margin-bottom:0.75rem;">Posters Only</h2>
       <p style="color:var(--text-muted);margin-bottom:1.5rem;">You must be registered as a Problem Poster to submit a problem.</p>
       <a href="{% url 'dashboard' %}" class="btn btn-primary">Go to Dashboard</a>
     </div>
     {% elif not request.user.is_verified and not request.user.is_staff %}
     <div class="card" style="text-align:center;padding:3rem 2rem;">
       <div style="margin-bottom:1rem;"><i data-lucide="mail-warning" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
-      <h2 style="font-size:1.4rem;font-weight:800;color:var(--text-primary);margin-bottom:0.75rem;">Verify Your Email</h2>
+      <h2 style="font-size:1.4rem;font-weight:600;color:var(--text-primary);margin-bottom:0.75rem;">Verify Your Email</h2>
       <p style="color:var(--text-muted);margin-bottom:1.5rem;">Confirm your email address before posting a problem — check your inbox for the verification link.</p>
       <div style="display:flex;gap:0.75rem;justify-content:center;">
         <a href="{% url 'dashboard' %}" class="btn btn-secondary">Go to Dashboard</a>
@@ -26,7 +26,7 @@
     <div class="card" style="padding:0;overflow:hidden;">
       <!-- Header Gradient -->
       <div style="background:linear-gradient(135deg,var(--primary),var(--accent));padding:2rem 2.5rem;color:#fff;">
-        <h1 style="font-size:1.75rem;font-weight:800;margin-bottom:0.4rem;">Post a New Problem</h1>
+        <h1 style="font-size:1.75rem;font-weight:600;margin-bottom:0.4rem;">Post a New Problem</h1>
         <p style="color:rgba(255,255,255,0.75);font-size:0.9rem;">Describe the challenge you're facing and connect with developers to build a solution.</p>
       </div>
 
@@ -59,6 +59,11 @@
             <input type="text" id="location" name="location" class="form-control"
               placeholder="E.g., Accra, Kumasi">
           </div>
+          <div class="form-group">
+            <label for="budget" class="form-label">Budget (GHS) <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+            <input type="number" id="budget" name="budget" min="0" step="0.01" class="form-control"
+              placeholder="E.g., 5000">
+          </div>
         </div>
 
         <div class="form-group">
@@ -73,6 +78,12 @@
           <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.5rem;">How could solving this generate revenue? This helps developers understand the 60/40 profit potential.</p>
           <textarea id="business_impact" name="business_impact" rows="3" class="form-control"
             placeholder="E.g., Subscription model serving 10,000+ farmers..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="image" class="form-label">Project Image <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.5rem;">A cover photo shown on the Open Problems board — makes your listing stand out.</p>
+          <input type="file" id="image" name="image" accept="image/*" class="form-control">
         </div>
 
         <div class="form-group">

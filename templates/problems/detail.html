@@ -5,7 +5,7 @@
 
   <!-- Back + Status Row -->
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.75rem;flex-wrap:wrap;gap:1rem;">
-    <a href="{% url 'problems:list' %}" style="display:flex;align-items:center;gap:0.4rem;color:var(--accent);font-weight:600;text-decoration:none;font-size:0.9rem;">
+    <a href="{% url 'problems:list' %}" style="display:flex;align-items:center;gap:0.4rem;color:var(--accent);font-weight:500;text-decoration:none;font-size:0.9rem;">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
       </svg>
@@ -23,7 +23,7 @@
   <div class="card" style="padding:2.5rem;margin-bottom:2rem;">
     <!-- Meta -->
     <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:1.25rem;font-size:0.85rem;color:var(--text-muted);">
-      <span style="background:var(--accent-light);color:var(--accent);padding:0.25rem 0.6rem;border-radius:6px;font-weight:700;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;">
+      <span style="background:var(--accent-light);color:var(--accent);padding:0.25rem 0.6rem;border-radius:4px;font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;">
         {{ problem.category }}
       </span>
       <span>•</span>
@@ -32,16 +32,16 @@
       <span>Posted by <strong style="color:var(--text-primary);">{{ problem.poster.username }}</strong> {% include "partials/verified_badge.html" with badge_user=problem.poster %}</span>
     </div>
 
-    <h1 style="font-size:clamp(1.5rem,3vw,2.25rem);font-weight:800;color:var(--text-primary);margin-bottom:1.5rem;line-height:1.2;">
+    <h1 style="font-size:clamp(1.5rem,3vw,2.25rem);font-weight:600;color:var(--text-primary);margin-bottom:1.5rem;line-height:1.2;">
       {{ problem.title }}
     </h1>
 
-    <h3 style="font-size:1rem;font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;">Project Overview</h3>
+    <h3 style="font-size:1rem;font-weight:600;color:var(--text-primary);margin-bottom:0.75rem;">Project Overview</h3>
     <p style="color:var(--text-secondary);line-height:1.75;white-space:pre-wrap;margin-bottom:2rem;">{{ problem.description }}</p>
 
     {% if problem.business_impact %}
-    <div style="background:linear-gradient(135deg,var(--accent-light),transparent);border:1px solid var(--border);border-radius:10px;padding:1.5rem;margin-bottom:2rem;">
-      <h4 style="font-weight:800;color:var(--accent);margin-bottom:0.5rem;display:flex;align-items:center;gap:0.5rem;">
+    <div style="background:linear-gradient(135deg,var(--accent-light),transparent);border:1px solid var(--border);border-radius:4px;padding:1.5rem;margin-bottom:2rem;">
+      <h4 style="font-weight:600;color:var(--accent);margin-bottom:0.5rem;display:flex;align-items:center;gap:0.5rem;">
         <i data-lucide="rocket" style="width:15px;height:15px;" aria-hidden="true"></i> Potential Business Impact
       </h4>
       <p style="color:var(--text-secondary);font-style:italic;line-height:1.7;">"{{ problem.business_impact }}"</p>
@@ -50,32 +50,10 @@
 
     {% if problem.attachments.all %}
     <div style="margin-bottom:2rem;">
-      <h4 style="font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;"><i data-lucide="paperclip" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Attachments</h4>
+      <h4 style="font-weight:600;color:var(--text-primary);margin-bottom:0.75rem;"><i data-lucide="paperclip" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Attachments</h4>
       <div style="display:flex;flex-direction:column;gap:0.4rem;">
         {% for att in problem.attachments.all %}
         <a href="{{ att.file.url }}" target="_blank" style="color:var(--accent);font-size:0.9rem;">{{ att.file.name|cut:"problem_attachments/" }}</a>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
-
-    {% if is_authorized_chat and problem.progress_updates.all %}
-    <div style="margin-bottom:2rem;border-top:1px solid var(--border);padding-top:1.5rem;">
-      <h4 style="font-weight:700;color:var(--text-primary);margin-bottom:1rem;">Progress History</h4>
-      <div style="display:flex;flex-direction:column;gap:1rem;">
-        {% for update in problem.progress_updates.all %}
-        <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
-            <span style="font-weight:800;color:var(--primary);font-size:0.9rem;">{{ update.percentage }}% — {{ update.get_percentage_display }}</span>
-            <span style="font-size:0.75rem;color:var(--text-muted);">{{ update.created_at|date:"M j, Y, g:i A" }}</span>
-          </div>
-          {% if update.note %}
-          <p style="color:var(--text-secondary);font-size:0.9rem;line-height:1.5;white-space:pre-wrap;margin-bottom:{% if update.attachment %}0.5rem{% else %}0{% endif %};">{{ update.note }}</p>
-          {% endif %}
-          {% if update.attachment %}
-          <a href="{{ update.attachment.url }}" target="_blank" style="color:var(--accent);font-size:0.85rem;"><i data-lucide="paperclip" style="width:12px;height:12px;vertical-align:-1px;" aria-hidden="true"></i> {{ update.attachment.name|cut:"progress_attachments/" }}</a>
-          {% endif %}
-        </div>
         {% endfor %}
       </div>
     </div>
@@ -85,17 +63,17 @@
     <div style="border-top:1px solid var(--border);padding-top:2rem;">
       {% if request.user.is_authenticated %}
         {% if request.user == problem.poster %}
-          <p style="color:var(--text-muted);font-style:italic;text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;">
+          <p style="color:var(--text-muted);font-style:italic;text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:4px;">
             You posted this problem.
           </p>
         {% elif request.user.role == 'developer' and problem.status == 'open' %}
           {% if not request.user.is_verified %}
-            <p style="color:var(--warning);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;font-weight:600;">
+            <p style="color:var(--warning);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:4px;font-weight:400;">
               <i data-lucide="mail-warning" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Verify your email address before applying — check your inbox, or
-              <form method="POST" action="{% url 'resend_verification' %}" style="display:inline;">{% csrf_token %}<button type="submit" style="background:none;border:none;color:var(--primary);font-weight:700;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit;">resend the link</button></form>.
+              <form method="POST" action="{% url 'resend_verification' %}" style="display:inline;">{% csrf_token %}<button type="submit" style="background:none;border:none;color:var(--primary);font-weight:500;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit;">resend the link</button></form>.
             </p>
           {% elif user_has_applied %}
-            <p style="color:var(--text-muted);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;font-weight:600;">
+            <p style="color:var(--text-muted);text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:4px;font-weight:400;">
               <i data-lucide="circle-check-big" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Your application has been submitted. We'll notify you when there's an update.
             </p>
           {% else %}
@@ -106,8 +84,8 @@
                 Apply to Solve This Problem
               </button>
             </div>
-            <div id="apply-form-box" style="display:none;background:var(--bg-secondary);border-radius:10px;border:1px solid var(--border);padding:2rem;">
-              <h3 style="font-size:1.2rem;font-weight:800;margin-bottom:1.5rem;color:var(--text-primary);">Submit Your Proposal</h3>
+            <div id="apply-form-box" style="display:none;background:var(--bg-secondary);border-radius:4px;border:1px solid var(--border);padding:2rem;">
+              <h3 style="font-size:1.2rem;font-weight:600;margin-bottom:1.5rem;color:var(--text-primary);">Submit Your Proposal</h3>
               <form method="post">
                 {% csrf_token %}
                 {% if led_teams %}
@@ -140,7 +118,7 @@
             </div>
           {% endif %}
         {% elif request.user.role == 'poster' %}
-          <p style="color:var(--text-muted);font-style:italic;text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:8px;">
+          <p style="color:var(--text-muted);font-style:italic;text-align:center;padding:1rem;background:var(--bg-secondary);border-radius:4px;">
             You are logged in as a Poster. Only Developers can apply.
           </p>
         {% endif %}
@@ -155,6 +133,17 @@
   </div>
 
 </div>
+
+<!-- Floating Milestones Button -->
+{% if is_authorized_chat and problem.status != 'open' %}
+<a href="{% url 'problems:milestones' problem.pk %}"
+  style="position:fixed;bottom:2rem;right:6.5rem;z-index:50;background:var(--card-bg);color:var(--accent);border:2px solid var(--accent);width:4rem;height:4rem;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,0.12);transition:transform 0.2s,box-shadow 0.2s;text-decoration:none;"
+  title="View project milestones"
+  onmouseover="this.style.transform='scale(1.1)'"
+  onmouseout="this.style.transform='scale(1)'">
+  <i data-lucide="list-checks" style="width:24px;height:24px;" aria-hidden="true"></i>
+</a>
+{% endif %}
 
 <!-- Floating Chat Button -->
 {% if is_authorized_chat %}

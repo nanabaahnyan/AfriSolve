@@ -26,6 +26,8 @@ def send_verification_email(user, request):
     helper — notify() skips email when the user has email_notifications=False,
     but verification is not an optional notification the user can opt out of
     and still expect to verify."""
+    from email.utils import parseaddr
+
     from django.conf import settings
     from django.core.mail import EmailMultiAlternatives
     from django.template.loader import render_to_string
@@ -34,15 +36,18 @@ def send_verification_email(user, request):
 
     token = make_token({'user_id': user.id}, salt=EMAIL_VERIFY_SALT)
     verify_url = request.build_absolute_uri(f"/users/verify-email/{token}/")
+    contact_email = parseaddr(settings.DEFAULT_FROM_EMAIL)[1]
 
     plain_message = (
         f"Welcome to AfriSolve Hub! Confirm your email address to unlock posting, "
-        f"applying, and joining teams: {verify_url}\n\nThis link expires in 24 hours."
+        f"applying, and joining teams: {verify_url}\n\nThis link expires in 24 hours.\n\n"
+        f"---\nQuestions or concerns? Reach us at {contact_email}."
     )
     html_message = render_to_string("emails/verify_email.html", {
         "username": user.username,
         "email": user.email,
         "verify_url": verify_url,
+        "contact_email": contact_email,
     })
 
     Notification.objects.create(
@@ -329,31 +334,12 @@ def dashboard_view(request):
     is_developer = user.role == "developer"
 
     if is_admin:
-        # Load admin metrics
-        from django.db.models import Count
-        from problems.models import Escrow
-
-        pending_apps = Application.objects.filter(status='pending').order_by('-created_at')
-
-        # FR-42: Escrow Management — all active (non-terminal) deposits.
-        active_escrows = Escrow.objects.exclude(
-            status__in=['completed', 'cancelled', 'forfeited_by_developer', 'forfeited_by_poster']
-        ).select_related('problem').order_by('-created_at')
-
-        problems_by_region = (
-            Problem.objects.exclude(location__isnull=True).exclude(location__exact='')
-            .values('location').annotate(count=Count('id')).order_by('-count')[:10]
-        )
-
         # The numeric summary cards (total users/problems/teams/escrows,
-        # completion rate, etc.) are now populated live via the item 7
-        # analytics AJAX endpoint (problems.analytics_views) instead of being
-        # computed here — this avoids the duplicate stat-grids that used to
-        # show the same figures twice on this page.
+        # completion rate, etc.) are populated live via the item 7 analytics
+        # AJAX endpoint (problems.analytics_views). Proposals, escrows, and
+        # region breakdowns each have their own dedicated admin page now, so
+        # this view no longer needs to load that data for the dashboard.
         context = {
-            "pending_approvals": pending_apps,
-            "active_escrows": active_escrows,
-            "problems_by_region": problems_by_region,
             "is_admin": True
         }
     elif is_developer:
@@ -484,15 +470,78 @@ def settings_view(request):
             auth.logout(request)
             messages.info(request, "Your account has been deactivated.")
             return redirect("home")
-    
+
+        elif action == "update_payout":
+            method = request.POST.get("payout_method")
+            provider_code = request.POST.get("payout_provider_code", "").strip()
+            provider_name = request.POST.get("payout_provider_name", "").strip()
+            account_number = request.POST.get("payout_account_number", "").strip()
+
+            if method not in dict(CustomUser.PAYOUT_METHOD_CHOICES) or not provider_code or not account_number:
+                messages.error(request, "Select a payout method, provider, and enter your account number.")
+                return redirect("settings")
+
+            from problems.paystack import resolve_account_number, create_transfer_recipient, PayoutSetupError
+            recipient_type = 'mobile_money' if method == 'mobile_money' else 'ghipss'
+
+            resolved_name = resolve_account_number(account_number, provider_code)
+            account_name = resolved_name or user.get_full_name() or user.username
+
+            try:
+                recipient_code = create_transfer_recipient(account_name, account_number, provider_code, recipient_type)
+            except PayoutSetupError as exc:
+                messages.error(request, f"Could not save payout details: {exc}")
+                return redirect("settings")
+
+            from django.utils import timezone as _tz
+            user.payout_method = method
+            user.payout_provider_code = provider_code
+            user.payout_provider_name = provider_name
+            user.payout_account_number = account_number
+            user.payout_account_name = account_name
+            user.paystack_recipient_code = recipient_code
+            user.payout_verified_at = _tz.now()
+            user.save()
+
+            confirmation = f" Verified account holder: {resolved_name}." if resolved_name else ""
+            messages.success(
+                request,
+                f"Payout details saved — {provider_name}, {account_number}.{confirmation} "
+                f"Any milestone payouts waiting on this will be released automatically.",
+            )
+
+            from problems.escrow_engine import attempt_pending_payout_releases
+            attempt_pending_payout_releases(user)
+
+            return redirect("settings")
+
     # Render page
     settings_form = SettingsForm(instance=user)
-    return render(request, "settings.html", {"settings_form": settings_form})
+
+    payout_providers = []
+    if user.role == 'developer':
+        from problems.paystack import list_mobile_money_providers, list_ghana_banks
+        payout_providers = {
+            'mobile_money': list_mobile_money_providers(),
+            'bank': list_ghana_banks(),
+        }
+
+    return render(request, "settings.html", {
+        "settings_form": settings_form,
+        "payout_providers": payout_providers,
+    })
 
 @login_required
 def user_detail_view(request, pk):
     target_user = get_object_or_404(CustomUser, pk=pk)
     is_admin_viewer = request.user.is_staff or request.user.role == 'admin'
+    is_owner = request.user.id == target_user.id
+
+    # Settings: Public Profile Visibility — a user who's turned this off is
+    # only visible to themselves and admins, not to other posters/developers.
+    if not target_user.public_profile and not is_owner and not is_admin_viewer:
+        messages.error(request, "This profile is private.")
+        return redirect('dashboard')
 
     if request.method == 'POST':
         if not is_admin_viewer:
@@ -537,5 +586,8 @@ def user_detail_view(request, pk):
         "profile_user": target_user,
         "completed_count": completed_count,
         "active_count": active_count,
+        # Settings: Show Email Publicly — the owner and admins always see
+        # it; everyone else only sees it if the profile owner opted in.
+        "can_view_email": target_user.show_email or is_owner or is_admin_viewer,
     }
     return render(request, "users/detail.html", context)

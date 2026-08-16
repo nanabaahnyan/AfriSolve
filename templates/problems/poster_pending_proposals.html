@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Pending Developer Proposals — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Pending Developer Proposals</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">{{ applications.count }} application{{ applications.count|pluralize }} across your open projects</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+  </div>
+
+  <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.5rem;">
+    This is a view-only list — approving or rejecting an application is handled by an admin, who'll review these shortly.
+  </p>
+
+  {% if not applications %}
+  <div class="card" style="text-align:center;padding:4rem 2rem;color:var(--text-muted);">
+    <div style="margin-bottom:1rem;"><i data-lucide="inbox" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
+    <h3>No Pending Applications</h3>
+    <p style="margin-top:0.5rem;">When a developer or team applies to one of your open problems, it'll show up here.</p>
+  </div>
+  {% endif %}
+
+  {% for app in applications %}
+  <div class="card" style="padding:1.75rem 2rem;margin-bottom:1rem;">
+    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap;">
+      {% if app.team %}
+      <a href="{% url 'teams:detail' app.team.id %}" style="font-size:1.05rem;font-weight:600;color:var(--primary);text-decoration:none;">{{ app.team.name }} (Team)</a>
+      {% else %}
+      <a href="{% url 'user_profile_detail' app.developer.id %}" style="font-size:1.05rem;font-weight:600;color:var(--primary);text-decoration:none;">@{{ app.developer.username }}</a>
+      {% include "partials/verified_badge.html" with badge_user=app.developer %}
+      {% endif %}
+      <span class="badge badge-open" style="font-size:0.65rem;">Pending</span>
+    </div>
+    <p style="color:var(--text);font-size:0.95rem;margin-bottom:0.75rem;">
+      Project: <a href="{% url 'problems:detail' app.problem.id %}" style="color:var(--text);"><strong>{{ app.problem.title }}</strong></a>
+    </p>
+    <div style="display:flex;gap:2rem;font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem;flex-wrap:wrap;">
+      <span><i data-lucide="clock" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Duration: <strong>{{ app.estimated_duration }}</strong></span>
+      <span><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Submitted: <strong>{{ app.created_at|date:"M d, Y" }}</strong></span>
+    </div>
+    {% if app.message %}
+    <div style="background-color:var(--background);padding:1rem;border-radius:4px;font-style:italic;font-size:0.9rem;">
+      "{{ app.message }}"
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

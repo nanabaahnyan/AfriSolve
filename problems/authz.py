@@ -4,15 +4,20 @@ consumer importing the whole DRF view module."""
 
 
 def get_problem_team(problem):
-    """Return the active Team of the assigned developer, or None if solo/unassigned."""
+    """Return the Team this specific problem was assigned to via a team
+    application, or None if it was assigned to an individual — even if that
+    individual also happens to lead/belong to some other active team. A
+    membership-only check (does the assigned developer belong to *any*
+    active team) would wrongly attribute a team member's own solo project
+    to their team, since developers can take on solo work independently of
+    whatever team they're part of."""
     if not problem.assigned_developer:
         return None
-    from teams.models import TeamMembership
-    membership = TeamMembership.objects.filter(
-        developer=problem.assigned_developer,
-        team__status='active'
+    from .models import Application
+    application = Application.objects.filter(
+        problem=problem, team__isnull=False, status='approved'
     ).select_related('team', 'team__leader').first()
-    return membership.team if membership else None
+    return application.team if application else None
 
 
 def is_authorized_for_chat(problem, user):

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Developer Proposals — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Developer Proposals</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">{{ page_obj.paginator.count }} application{{ page_obj.paginator.count|pluralize }}</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+  </div>
+
+  <form method="get" class="card" data-live-filter="proposals-results" action="{% url 'problems:proposals_admin_list' %}" style="padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;">
+    <div class="form-group" style="margin:0;flex:2 1 320px;">
+      <label class="form-label">Search</label>
+      <div class="search-bar">
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input type="text" name="q" value="{{ q }}" class="search-pill" placeholder="Project title, developer, or team name">
+      </div>
+    </div>
+    <div class="form-group" style="margin:0;min-width:200px;">
+      <label class="form-label">Status</label>
+      <select name="status" class="form-control">
+        <option value="" {% if status == '' %}selected{% endif %}>All statuses</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Filter</button>
+    <a href="{% url 'problems:proposals_admin_list' %}" data-live-clear class="btn btn-secondary">Clear</a>
+  </form>
+
+  <div id="proposals-results">
+    {% include "problems/_admin_proposals_list_results.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_body %}
+<script src="{% static 'js/live-filter.js' %}?v=1.0.1"></script>
+<script>
+    function handleApplicationAction(appId, action) {
+        fetch(`/api/problems/applications/${appId}/respond/`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({ action: action })
+        })
+        .then(res => {
+            if (res.ok) {
+                showToast(`Proposal ${action === 'approve' ? 'approved' : 'rejected'}!`, 'success');
+                setTimeout(() => window.location.reload(), 1200);
+            } else {
+                res.json().then(data => showToast(data.error || 'Failed to process application', 'error'));
+            }
+        });
+    }
+</script>
+{% endblock %}

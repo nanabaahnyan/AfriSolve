@@ -24,6 +24,7 @@ class Problem(models.Model):
     location = models.CharField(max_length=255, blank=True, null=True)
     business_impact = models.TextField(blank=True, null=True)
     budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    image = models.ImageField(upload_to='problem_images/', blank=True, null=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
     is_deleted = models.BooleanField(default=False)
 
@@ -42,8 +43,16 @@ class Problem(models.Model):
 
     @property
     def current_progress(self):
-        latest = self.progress_updates.order_by('-created_at').first()
-        return latest.percentage if latest else 0
+        """Completed projects always read 100%, regardless of how the
+        milestones/weights were defined. Otherwise, the live sum of
+        confirmed Milestone weights — the sole progress-tracking model."""
+        if self.status == 'completed':
+            return 100
+
+        confirmed_weight = self.milestones.filter(status='confirmed').aggregate(
+            total=Sum('percentage_weight')
+        )['total'] or 0
+        return int(round(confirmed_weight))
 
 
 class ProblemAttachment(models.Model):
@@ -75,25 +84,6 @@ class Application(models.Model):
     def __str__(self):
         who = f"Team '{self.team.name}'" if self.team else self.developer.username
         return f"{who} -> {self.problem.title}"
-
-class ProgressUpdate(models.Model):
-    PROGRESS_CHOICES = (
-        (0, '0% (Accepted)'),
-        (30, '30% (Planning/Design)'),
-        (50, '50% (Development)'),
-        (80, '80% (Testing/Review)'),
-        (100, '100% (Completed)'),
-    )
-    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='progress_updates')
-    developer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    percentage = models.IntegerField(choices=PROGRESS_CHOICES, default=0)
-    note = models.TextField()
-    attachment = models.FileField(upload_to='progress_attachments/', blank=True, null=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self):
-        return f"{self.problem.title} - {self.percentage}%"
-
 
 class Message(models.Model):
     """Project-scoped chat between poster and the assigned developer/team."""
@@ -264,15 +254,18 @@ class EscrowTransaction(models.Model):
 class Milestone(models.Model):
     """Item 3/4: a weighted checkpoint on a project. Submitting one requires
     a GitHub repo link on the Problem; confirming one (poster/admin) triggers
-    both the GitHub fork-sync (item 3) and, once item 4 lands, the
-    proportional escrow release. Distinct from ProgressUpdate, which remains
-    the developer's free-form percentage/notes log."""
+    both the GitHub fork-sync (item 3) and the proportional escrow release
+    (item 4). The sole progress-tracking mechanism in the app — the legacy
+    free-form ProgressUpdate log was removed in favor of this."""
 
     STATUS_CHOICES = (
         ('pending', 'Pending'),
         ('submitted', 'Submitted for Review'),
         ('confirmed', 'Confirmed'),
         ('awaiting_topup', 'Awaiting Remaining Balance'),
+        ('awaiting_payout_details', "Awaiting Developer's Payout Details"),
+        ('transfer_failed', 'Payout Failed — Needs Retry'),
+        ('rejected', 'Rejected'),
     )
     GITHUB_SYNC_STATUS_CHOICES = (
         ('not_synced', 'Not Synced'),
@@ -285,7 +278,7 @@ class Milestone(models.Model):
     title = models.CharField(max_length=255)
     order = models.PositiveIntegerField(default=0)
     percentage_weight = models.DecimalField(max_digits=5, decimal_places=2)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='pending')
 
     note = models.TextField(blank=True, null=True)
     attachment = models.FileField(upload_to='milestone_attachments/', blank=True, null=True)
@@ -294,6 +287,16 @@ class Milestone(models.Model):
     confirmed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='confirmed_milestones',
+    )
+    rejection_reason = models.TextField(blank=True, null=True)
+
+    # Who created this milestone entry — an admin (via Manage Problems) or
+    # the developer themselves (self-proposed, still payment-gated by
+    # poster/admin confirmation). Null for the system-auto-created 0%-weight
+    # kickoff milestone.
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='proposed_milestones',
     )
 
     # Item 3: GitHub sync bookkeeping, populated by the Celery task triggered

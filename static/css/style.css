@@ -37,13 +37,13 @@
     --shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.08);
     --shadow-lg: 0 20px 40px -15px rgba(0, 0, 0, 0.12);
 
-    /* Restrained corner radii — subtle, not pill-shaped. */
-    --radius-sm: 6px;
-    --radius-md: 8px;
-    --radius-lg: 10px;
-    --radius-xl: 14px;
+    /* Normal corner radii — square, not rounded. */
+    --radius-sm: 2px;
+    --radius-md: 3px;
+    --radius-lg: 4px;
+    --radius-xl: 4px;
 
-    --font-heading: 'Outfit', system-ui, sans-serif;
+    --font-heading: 'Inter', system-ui, sans-serif;
     --font-body: 'Inter', system-ui, sans-serif;
 
     --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -102,7 +102,7 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.025em;
 }
@@ -175,7 +175,7 @@ header {
 
 .logo-text {
     font-size: 1.5rem;
-    font-weight: 900;
+    font-weight: 700;
     letter-spacing: -0.02em;
 }
 
@@ -208,7 +208,7 @@ header {
 .nav-link {
     text-decoration: none;
     color: var(--text-muted);
-    font-weight: 600;
+    font-weight: 500;
     font-size: 0.95rem;
     transition: var(--transition);
     padding: 0.5rem 0.75rem;
@@ -226,7 +226,7 @@ header {
     justify-content: center;
     padding: 0.75rem 1.5rem;
     font-size: 0.95rem;
-    font-weight: 700;
+    font-weight: 600;
     border-radius: var(--radius-md);
     border: none;
     cursor: pointer;
@@ -395,7 +395,7 @@ textarea.form-control {
     align-items: center;
     padding: 0.25rem 0.75rem;
     font-size: 0.75rem;
-    font-weight: 800;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     border-radius: var(--radius-sm);
@@ -461,6 +461,27 @@ textarea.form-control {
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
+/* Fixed-column card grid (Open Problems board) — unlike the auto-fit
+   utilities above, columns stay fixed at each breakpoint so a single
+   card never stretches to fill the whole row. */
+.problems-grid {
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 1100px) {
+    .problems-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (max-width: 800px) {
+    .problems-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 560px) {
+    .problems-grid { grid-template-columns: 1fr; }
+}
+
 /* Footer */
 footer {
     background-color: var(--card-bg);
@@ -500,7 +521,7 @@ a.stat-card:hover {
 
 .stat-value {
     font-size: 2.5rem;
-    font-weight: 800;
+    font-weight: 700;
     color: var(--primary);
     line-height: 1;
     margin: 0.5rem 0;
@@ -509,7 +530,7 @@ a.stat-card:hover {
 .stat-label {
     font-size: 0.75rem;
     text-transform: uppercase;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.05em;
     color: var(--text-muted);
 }
@@ -526,7 +547,7 @@ a.stat-card:hover {
     background: none;
     border: none;
     padding: 0.75rem 1.25rem;
-    font-weight: 700;
+    font-weight: 500;
     font-size: 0.95rem;
     color: var(--text-muted);
     cursor: pointer;
@@ -559,7 +580,7 @@ a.stat-card:hover {
     background-color: var(--background);
     padding: 1rem 1.5rem;
     font-size: 0.75rem;
-    font-weight: 800;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
@@ -690,7 +711,7 @@ a.stat-card:hover {
 }
 
 .escrow-item-value {
-    font-weight: 700;
+    font-weight: 600;
 }
 
 /* Micro animations */
@@ -722,7 +743,7 @@ body {
     overflow: hidden;
     background-color: var(--primary-light);
     color: var(--primary);
-    font-weight: 800;
+    font-weight: 600;
     font-size: 0.9rem;
 }
 
@@ -753,7 +774,7 @@ body {
     border-radius: 999px;
     transition: var(--transition);
     color: var(--text);
-    font-weight: 700;
+    font-weight: 500;
     font-size: 0.9rem;
     font-family: var(--font-body);
 }
@@ -806,7 +827,7 @@ body {
     border-radius: var(--radius-sm);
     color: var(--text);
     text-decoration: none;
-    font-weight: 600;
+    font-weight: 500;
     font-size: 0.88rem;
     transition: var(--transition);
 }
@@ -853,6 +874,7 @@ body {
     top: 0;
     height: 100vh;
     overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .sidebar-header {
@@ -881,7 +903,7 @@ body {
     border-radius: var(--radius-md);
     color: var(--text-muted);
     text-decoration: none;
-    font-weight: 600;
+    font-weight: 500;
     font-size: 0.92rem;
     transition: var(--transition);
 }
@@ -896,7 +918,7 @@ body {
     font-size: 0.7rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    font-weight: 800;
+    font-weight: 600;
     color: var(--text-muted);
     opacity: 0.75;
 }
@@ -941,7 +963,7 @@ body {
 }
 
 .sidebar-profile-name {
-    font-weight: 700;
+    font-weight: 600;
     font-size: 0.88rem;
     color: var(--text);
     white-space: nowrap;
@@ -1109,7 +1131,7 @@ body {
     padding: 0.4rem 1rem;
     border-radius: 999px;
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.03em;
     margin-bottom: 1.5rem;
     animation: fadeIn 0.6s ease-out both;
@@ -1129,7 +1151,7 @@ body {
 
 .lp-hero-title {
     font-size: clamp(2.5rem, 5vw, 4rem);
-    font-weight: 900;
+    font-weight: 700;
     line-height: 1.08;
     margin-bottom: 1.5rem;
     animation: fadeIn 0.7s 0.05s ease-out both;
@@ -1188,7 +1210,7 @@ body {
     flex-wrap: wrap;
     color: hsla(220, 30%, 92%, 0.65);
     font-size: 0.85rem;
-    font-weight: 600;
+    font-weight: 400;
     animation: fadeIn 0.7s 0.3s ease-out both;
 }
 
@@ -1244,7 +1266,7 @@ body {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    font-weight: 800;
+    font-weight: 600;
     font-size: 0.85rem;
     color: #fff;
     margin-bottom: 0.6rem;
@@ -1301,7 +1323,7 @@ body {
 
 .lp-stat-value {
     font-size: 2.25rem;
-    font-weight: 900;
+    font-weight: 700;
     font-family: var(--font-heading);
     color: var(--primary);
     line-height: 1;
@@ -1310,7 +1332,7 @@ body {
 .lp-stat-label {
     margin-top: 0.5rem;
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
@@ -1330,7 +1352,7 @@ body {
 .lp-section-eyebrow {
     display: inline-block;
     color: var(--primary);
-    font-weight: 800;
+    font-weight: 600;
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -1386,7 +1408,7 @@ body {
     border-radius: var(--radius-md);
     background: var(--primary-light);
     color: var(--primary);
-    font-weight: 900;
+    font-weight: 700;
     font-family: var(--font-heading);
     margin-bottom: 1.25rem;
 }
@@ -1433,7 +1455,7 @@ body {
     border: 1px solid var(--border);
     padding: 0.75rem 1.5rem;
     border-radius: 999px;
-    font-weight: 700;
+    font-weight: 500;
     font-size: 0.9rem;
     white-space: nowrap;
     box-shadow: var(--shadow-sm);
@@ -1592,7 +1614,7 @@ body {
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    font-weight: 700;
+    font-weight: 600;
     margin-bottom: 0.75rem;
 }
 

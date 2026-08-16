@@ -4,11 +4,13 @@ from django.utils import timezone
 
 @shared_task
 def sync_milestone_github_task(milestone_id):
-    """Item 3: forks the project's GitHub repo into the admin account after a
-    milestone is confirmed. Never raises — failures are recorded on the
-    Milestone row for the admin dashboard's retry flow, and are logged, since
-    the milestone-confirm request itself must succeed regardless of whether
-    the sync does."""
+    """Item 3: forks the project's GitHub repo into the admin account (or, if
+    already forked, pulls the developer's latest commits into that fork) the
+    moment a milestone is submitted — not when it's later confirmed, since
+    the developer's own submission is what represents a progress update.
+    Never raises — failures are recorded on the Milestone row for the admin
+    dashboard's retry flow, and are logged, since the milestone-submit
+    request itself must succeed regardless of whether the sync does."""
     from .models import Milestone
     from .github_sync import fork_repo_for_admin, GitHubSyncError
 

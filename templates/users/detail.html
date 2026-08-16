@@ -6,7 +6,7 @@
 
     <!-- Back + Edit Row -->
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem;">
-      <a href="{% url 'dashboard' %}" style="display:inline-flex;align-items:center;gap:0.4rem;color:var(--accent);font-weight:600;text-decoration:none;font-size:0.9rem;">
+      <a href="{% url 'dashboard' %}" style="display:inline-flex;align-items:center;gap:0.4rem;color:var(--accent);font-weight:500;text-decoration:none;font-size:0.9rem;">
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
         </svg>
@@ -17,17 +17,17 @@
     <!-- Profile Header -->
     <div class="card" style="padding:0;overflow:hidden;margin-bottom:1.5rem;">
       <div style="background:linear-gradient(135deg,var(--primary),var(--accent));padding:2rem 2.5rem;display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;">
-        <div style="width:80px;height:80px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;color:#fff;flex-shrink:0;">
+        <div style="width:80px;height:80px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:600;color:#fff;flex-shrink:0;">
           {{ profile_user.username|slice:":1"|upper }}
         </div>
         <div style="flex:1;">
-          <h1 style="color:#fff;font-size:1.75rem;font-weight:800;margin-bottom:0.2rem;display:flex;align-items:center;gap:0.5rem;">
+          <h1 style="color:#fff;font-size:1.75rem;font-weight:600;margin-bottom:0.2rem;display:flex;align-items:center;gap:0.5rem;">
             {{ profile_user.username }}
             {% include "partials/verified_badge.html" with badge_user=profile_user %}
           </h1>
-          <p style="color:rgba(255,255,255,0.75);">{{ profile_user.email }}</p>
+          {% if can_view_email %}<p style="color:rgba(255,255,255,0.75);">{{ profile_user.email }}</p>{% endif %}
         </div>
-        <span style="background:rgba(255,255,255,0.2);color:#fff;padding:0.3rem 0.9rem;border-radius:6px;font-size:0.8rem;font-weight:700;text-transform:uppercase;">
+        <span style="background:rgba(255,255,255,0.2);color:#fff;padding:0.3rem 0.9rem;border-radius:4px;font-size:0.8rem;font-weight:600;text-transform:uppercase;">
           {{ profile_user.role }}
         </span>
       </div>
@@ -37,13 +37,13 @@
         <!-- View Mode -->
         <div id="view-mode">
           <div class="grid-2" style="gap:1.5rem;margin-bottom:2rem;">
-            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:8px;border:1px solid var(--border);">
-              <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Member Details</div>
+            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:4px;border:1px solid var(--border);">
+              <div style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Member Details</div>
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Joined: {{ profile_user.date_joined|date:"N j, Y" }}</p>
               <p style="color:var(--text-primary);font-size:0.9rem;">Active Projects: {{ active_count }}</p>
             </div>
-            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:8px;border:1px solid var(--border);">
-              <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Activity</div>
+            <div style="background:var(--bg-secondary);padding:1.25rem;border-radius:4px;border:1px solid var(--border);">
+              <div style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Activity</div>
               <p style="color:var(--text-primary);font-size:0.9rem;margin-bottom:0.4rem;">Completed Projects: <strong style="color:var(--accent);">{{ completed_count }}</strong></p>
             </div>
           </div>

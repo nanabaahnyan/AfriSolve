@@ -14,16 +14,8 @@
                 {% for notification in notifications %}
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; padding: 1.25rem 0; {% if not forloop.last %}border-bottom: 1px solid var(--border);{% endif %} gap: 1rem;">
                         <div style="display: flex; gap: 1rem; align-items: flex-start;">
-                            <span style="margin-top: 0.1rem; line-height: 1;">
-                                {% if "escrow" in notification.message.lower or "payment" in notification.message.lower %}
-                                    <i data-lucide="credit-card" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
-                                {% elif "chat" in notification.message.lower or "message" in notification.message.lower %}
-                                    <i data-lucide="message-circle" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
-                                {% elif "verify" in notification.message.lower or "approved" in notification.message.lower %}
-                                    <i data-lucide="circle-check-big" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
-                                {% else %}
-                                    <i data-lucide="bell" style="width:1.5rem;height:1.5rem;" aria-hidden="true"></i>
-                                {% endif %}
+                            <span style="margin-top: 0.1rem; flex-shrink: 0; width: 1.75rem; height: 1.75rem; border-radius: 50%; background-color: var(--primary-light); color: var(--primary); font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; justify-content: center;">
+                                {{ forloop.counter }}
                             </span>
                             <div>
                                 <p style="color: var(--text); font-size: 0.95rem; line-height: 1.5; margin-bottom: 0.25rem;">
@@ -44,7 +36,7 @@
             <!-- Empty State -->
             <div style="text-align: center; padding: 3rem 1rem;">
                 <div style="margin-bottom: 1rem; opacity: 0.3;"><i data-lucide="bell" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
-                <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text); margin-bottom: 0.25rem;">No notifications yet</h3>
+                <h3 style="font-size: 1.15rem; font-weight: 600; color: var(--text); margin-bottom: 0.25rem;">No notifications yet</h3>
                 <p style="color: var(--text-muted); font-size: 0.9rem;">You don't have any notifications right now.</p>
             </div>
         {% endif %}
@@ -63,13 +55,17 @@
         <form method="post" id="bulk-notify-form" style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: flex-start;">
             {% csrf_token %}
             <input type="hidden" name="action" value="create">
-            <div class="form-group" style="margin-bottom: 0; min-width: 240px;">
+            <div class="form-group" style="margin-bottom: 0; min-width: 260px;">
                 <label class="form-label">Recipients</label>
-                <select name="user_ids" id="notify-user-ids" class="form-control" multiple size="6" required style="min-height: 130px;">
+                <div id="notify-user-list" class="form-control" style="max-height: 220px; overflow-y: auto; padding: 0.4rem 0.75rem;">
                     {% for u in all_users %}
-                        <option value="{{ u.id }}" data-role="{{ u.role }}">{{ u.username }} ({{ u.get_role_display }})</option>
+                        <label style="display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; {% if not forloop.last %}border-bottom: 1px solid var(--border);{% endif %} cursor: pointer; font-size: 0.85rem;">
+                            <input type="checkbox" name="user_ids" value="{{ u.id }}" data-role="{{ u.role }}" class="notify-user-checkbox">
+                            <span style="color: var(--text-muted); min-width: 1.6rem; text-align: right; flex-shrink: 0;">{{ forloop.counter }}.</span>
+                            <span>{{ u.username }} ({{ u.get_role_display }})</span>
+                        </label>
                     {% endfor %}
-                </select>
+                </div>
                 <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem;">
                     <button type="button" class="btn btn-secondary" data-select-role="all" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">Everyone</button>
                     <button type="button" class="btn btn-secondary" data-select-role="poster" style="padding: 0.3rem 0.7rem; font-size: 0.78rem;">All Posters</button>
@@ -82,33 +78,45 @@
             <div class="form-group" style="margin-bottom: 0; flex-grow: 1; min-width: 260px;">
                 <label class="form-label">Message</label>
                 <textarea name="message" class="form-control" rows="6" placeholder="Notification message" required></textarea>
-                <button type="submit" class="btn btn-primary" style="margin-top: 0.75rem;">Send</button>
+                <button type="submit" id="notify-send-btn" class="btn btn-primary" style="margin-top: 0.75rem;" disabled>Send</button>
             </div>
         </form>
     </div>
 
     <script>
         (function () {
-            var select = document.getElementById('notify-user-ids');
+            var checkboxes = document.querySelectorAll('.notify-user-checkbox');
             var countLabel = document.getElementById('notify-selected-count');
-            if (!select) return;
+            var form = document.getElementById('bulk-notify-form');
+            var sendBtn = document.getElementById('notify-send-btn');
+            if (!checkboxes.length) return;
 
             function updateCount() {
-                var n = select.querySelectorAll('option:checked').length;
+                var n = document.querySelectorAll('.notify-user-checkbox:checked').length;
                 countLabel.textContent = n + ' selected';
+                if (sendBtn) sendBtn.disabled = n === 0;
             }
 
             document.querySelectorAll('[data-select-role]').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     var role = btn.getAttribute('data-select-role');
-                    Array.prototype.forEach.call(select.options, function (opt) {
-                        opt.selected = role === 'all' ? true : (role === 'none' ? false : opt.getAttribute('data-role') === role);
+                    checkboxes.forEach(function (cb) {
+                        cb.checked = role === 'all' ? true : (role === 'none' ? false : cb.getAttribute('data-role') === role);
                     });
                     updateCount();
                 });
             });
 
-            select.addEventListener('change', updateCount);
+            checkboxes.forEach(function (cb) { cb.addEventListener('change', updateCount); });
+
+            if (form) {
+                form.addEventListener('submit', function (e) {
+                    if (document.querySelectorAll('.notify-user-checkbox:checked').length === 0) {
+                        e.preventDefault();
+                    }
+                });
+            }
+
             updateCount();
         })();
     </script>
@@ -166,7 +174,7 @@
                         <td style="white-space: nowrap; color: var(--text-muted); font-size: 0.85rem;">{{ n.created_at|timesince }} ago</td>
                         <td style="text-align: right; white-space: nowrap;">
                             <details style="display: inline-block; text-align: left;">
-                                <summary style="cursor: pointer; color: var(--primary); font-weight: 700; font-size: 0.85rem; list-style: none; display: inline;">Edit</summary>
+                                <summary style="cursor: pointer; color: var(--primary); font-weight: 500; font-size: 0.85rem; list-style: none; display: inline;">Edit</summary>
                                 <form method="post" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; min-width: 240px;">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="update">

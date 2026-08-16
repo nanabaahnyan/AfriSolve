@@ -9,7 +9,7 @@
       {% if member_count %}The {{ member_count }} member{{ member_count|pluralize }} (other than the leader) will
       <strong>not</strong> be deleted from AfriSolve Hub — only their membership in this team goes away, and they'll be notified.{% endif %}
     </p>
-    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:0.85rem;">
+    <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:4px;padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:0.85rem;">
       <div>Leader: <strong>@{{ target.leader.username }}</strong></div>
       <div>Status: <strong>{{ target.get_status_display }}</strong></div>
       <div>Other members: <strong>{{ member_count }}</strong></div>

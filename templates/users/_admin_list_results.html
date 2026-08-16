@@ -15,9 +15,11 @@
             <td>{% if u.is_verified %}<span style="color:var(--success);">Verified</span>{% else %}<span style="color:var(--text-muted);">Unverified</span>{% endif %}</td>
             <td>{% if u.is_active %}<span style="color:var(--success);">Active</span>{% else %}<span style="color:var(--danger);">Suspended</span>{% endif %}</td>
             <td style="color:var(--text-muted);font-size:0.85rem;">{{ u.date_joined|date:"M d, Y" }}</td>
-            <td style="text-align:right;white-space:nowrap;">
-              <a href="{% url 'user_admin_update' u.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Edit</a>
-              <a href="{% url 'user_admin_delete' u.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+            <td style="text-align:right;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0.4rem;">
+                <a href="{% url 'user_admin_update' u.id %}" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Edit</a>
+                <a href="{% url 'user_admin_delete' u.id %}" class="btn btn-danger" style="padding:0.35rem 0.8rem;font-size:0.8rem;">Delete</a>
+              </div>
             </td>
           </tr>
           {% empty %}

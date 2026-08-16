@@ -15,7 +15,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
 from AfriSolve.mixins import admin_required
-from .models import Problem, Milestone, Escrow
+from .models import Problem, Milestone, Escrow, Application
 from .forms import ProblemAdminForm, CATEGORY_CHOICES
 
 
@@ -29,8 +29,7 @@ def problem_admin_list_view(request):
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
     category = request.GET.get('category', '')
-    date_from = request.GET.get('date_from', '')
-    date_to = request.GET.get('date_to', '')
+    posted_on = request.GET.get('posted_on', '')
 
     if q:
         problems = problems.filter(
@@ -40,10 +39,8 @@ def problem_admin_list_view(request):
         problems = problems.filter(status=status)
     if category:
         problems = problems.filter(category=category)
-    if date_from:
-        problems = problems.filter(created_at__date__gte=date_from)
-    if date_to:
-        problems = problems.filter(created_at__date__lte=date_to)
+    if posted_on:
+        problems = problems.filter(created_at__date=posted_on)
 
     paginator = Paginator(problems, 25)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -53,7 +50,7 @@ def problem_admin_list_view(request):
         "status_choices": Problem.STATUS_CHOICES,
         "category_choices": CATEGORY_CHOICES,
         "q": q, "status": status, "category": category,
-        "date_from": date_from, "date_to": date_to,
+        "posted_on": posted_on,
     }
 
     if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
@@ -145,7 +142,9 @@ def problem_milestones_admin_view(request, pk):
         if not title or weight is None or weight <= 0:
             messages.error(request, "Enter a title and a positive percentage weight.")
         else:
-            existing_total = problem.milestones.exclude(pk=request.POST.get('milestone_id') or None).aggregate(
+            existing_total = problem.milestones.exclude(
+                pk=request.POST.get('milestone_id') or None
+            ).exclude(status='rejected').aggregate(
                 total=Sum('percentage_weight')
             )['total'] or Decimal('0')
             if existing_total + weight > Decimal('100'):
@@ -156,14 +155,21 @@ def problem_milestones_admin_view(request, pk):
                 )
             else:
                 order = problem.milestones.count()
-                Milestone.objects.create(problem=problem, title=title, percentage_weight=weight, order=order)
+                Milestone.objects.create(
+                    problem=problem, title=title, percentage_weight=weight, order=order,
+                    proposed_by=request.user,
+                )
                 messages.success(request, f"Milestone '{title}' added.")
         return redirect("problems:problem_milestones_admin", pk=pk)
 
     milestones = problem.milestones.all()
-    total_weight = milestones.aggregate(total=Sum('percentage_weight'))['total'] or Decimal('0')
+    total_weight = milestones.exclude(status='rejected').aggregate(
+        total=Sum('percentage_weight')
+    )['total'] or Decimal('0')
+    remaining_weight = Decimal('100') - total_weight
     return render(request, "problems/admin_milestones.html", {
         "problem": problem, "milestones": milestones, "total_weight": total_weight,
+        "remaining_weight": remaining_weight,
     })
 
 
@@ -229,3 +235,45 @@ def escrow_admin_list_view(request):
         return JsonResponse({"html": html})
 
     return render(request, "problems/admin_escrow_list.html", context)
+
+
+# ──────────────────────────────────────────────
+# Developer Proposals — dedicated admin page for reviewing/approving or
+# rejecting Applications. Previously this only lived as an in-page section
+# on the dashboard; it now has its own searchable, filterable destination
+# like every other "Manage X" admin page, and the sidebar's "Project
+# Proposals" link points here instead of a dashboard anchor.
+# ──────────────────────────────────────────────
+
+@admin_required
+def proposals_admin_list_view(request):
+    applications = Application.objects.select_related(
+        'problem', 'developer', 'team'
+    ).order_by('-created_at')
+
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', 'pending')
+
+    if q:
+        applications = applications.filter(
+            Q(problem__title__icontains=q) |
+            Q(developer__username__icontains=q) |
+            Q(team__name__icontains=q)
+        )
+    if status in dict(Application.STATUS_CHOICES):
+        applications = applications.filter(status=status)
+
+    paginator = Paginator(applications, 25)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    context = {
+        "page_obj": page_obj,
+        "status_choices": Application.STATUS_CHOICES,
+        "q": q, "status": status,
+    }
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('ajax') == '1':
+        html = render_to_string("problems/_admin_proposals_list_results.html", context, request=request)
+        return JsonResponse({"html": html})
+
+    return render(request, "problems/admin_proposals_list.html", context)

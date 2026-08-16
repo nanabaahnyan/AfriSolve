@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Fund My Projects — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Fund My Projects</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">{{ escrows.count }} escrow agreement{{ escrows.count|pluralize }} across your projects</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+  </div>
+
+  {% if not escrows %}
+  <div class="card" style="text-align:center;padding:4rem 2rem;color:var(--text-muted);">
+    <div style="margin-bottom:1rem;"><i data-lucide="banknote" style="width:3rem;height:3rem;" aria-hidden="true"></i></div>
+    <h3>No Escrow Agreements Yet</h3>
+    <p style="margin-top:0.5rem;">Once an admin sets up an agreed cost for one of your assigned projects, it'll show up here for you to fund.</p>
+  </div>
+  {% endif %}
+
+  {% for escrow in escrows %}
+  <div class="card" style="padding:1.75rem 2rem;margin-bottom:1rem;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;margin-bottom:1rem;">
+      <div>
+        <h3 style="font-size:1.15rem;margin-bottom:0.35rem;">{{ escrow.problem.title }}</h3>
+        <span class="escrow-badge" style="display:inline-block;font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;padding:0.2rem 0.6rem;border-radius:4px;
+          {% if escrow.status == 'proposed' %}background:var(--warning-bg);color:var(--warning);
+          {% elif escrow.status == 'agreed' %}background:var(--info-bg);color:var(--info);
+          {% elif escrow.status == 'funded' %}background:var(--success-bg);color:var(--success);
+          {% elif escrow.status == 'awaiting_topup' %}background:var(--warning-bg);color:var(--warning);
+          {% elif escrow.status == 'completed' %}background:var(--accent);color:#fff;
+          {% else %}background:var(--danger-bg);color:var(--danger);
+          {% endif %}">{{ escrow.get_status_display }}</span>
+      </div>
+      <a href="{% url 'problems:chat' escrow.problem.id %}" class="btn btn-secondary" style="padding:0.4rem 1rem;font-size:0.85rem;">View Project Chat →</a>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:1.5rem;font-size:0.82rem;color:var(--text-muted);margin-bottom:1.25rem;">
+      <span>Agreed cost: <strong style="color:var(--text-primary);">{{ escrow.agreed_cost|floatformat:0 }} GHS</strong></span>
+      <span>Funding: <strong style="color:var(--text-primary);">{{ escrow.funding_percent_choice }}% upfront</strong></span>
+      <span>Funded: <strong style="color:var(--success);">{{ escrow.amount_funded|floatformat:0 }} GHS</strong></span>
+      <span>Released: <strong style="color:var(--accent);">{{ escrow.amount_released|floatformat:0 }} GHS</strong></span>
+      {% if escrow.status == 'awaiting_topup' %}
+      <span>Top-up due: <strong style="color:var(--warning);">{{ escrow.topup_amount|floatformat:0 }} GHS</strong></span>
+      {% endif %}
+    </div>
+
+    <div style="border-top:1px solid var(--border);padding-top:1rem;display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+      {% if escrow.status == 'proposed' %}
+        {% if escrow.proposed_by.id != request.user.id %}
+        <button onclick="handleAcceptEscrow('{{ escrow.id }}')" class="btn btn-primary" style="font-size:0.85rem;">Accept Escrow Terms</button>
+        {% else %}
+        <span style="font-size:0.85rem;color:var(--text-muted);font-style:italic;">Awaiting the developer's acceptance...</span>
+        {% endif %}
+      {% elif escrow.status == 'agreed' or escrow.status == 'awaiting_topup' %}
+        <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" style="font-size:0.8rem;color:var(--accent);font-weight:500;text-decoration:underline;display:inline-flex;align-items:center;gap:0.3rem;">
+          <i data-lucide="file-text" style="width:14px;height:14px;" aria-hidden="true"></i> Download Agreement PDF
+        </a>
+        {% if not escrow.poster_agreed %}
+        <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;color:var(--text-secondary);cursor:pointer;">
+          <input type="checkbox" onchange="handleAgreeEscrow('{{ escrow.id }}', this)">
+          I have read and digitally agree to the Project Agreement &amp; <a href="{% url 'terms' %}" target="_blank">Terms/Escrow Policy</a>
+        </label>
+        {% elif escrow.status == 'agreed' %}
+        <button onclick="handlePaystackPayment('deposit', '{{ escrow.id }}', {{ escrow.full_deposit_amount }})" class="btn" style="background:var(--success);color:#fff;font-size:0.85rem;">
+          Fund Escrow ({{ escrow.funding_percent_choice }}% — {{ escrow.full_deposit_amount|floatformat:0 }} GHS)
+        </button>
+        {% else %}
+        <button onclick="handlePaystackPayment('topup', '{{ escrow.id }}', {{ escrow.topup_amount }})" class="btn" style="background:var(--warning);color:#fff;font-size:0.85rem;">
+          Top Up Remaining Balance ({{ escrow.topup_amount|floatformat:0 }} GHS)
+        </button>
+        {% endif %}
+      {% elif escrow.status == 'funded' %}
+        <span style="font-size:0.85rem;color:var(--success);"><i data-lucide="circle-check-big" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Fully funded — releasing automatically as milestones are confirmed.</span>
+      {% elif escrow.status == 'completed' %}
+        <span style="font-size:0.85rem;color:var(--text-muted);"><i data-lucide="check-check" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Completed — fully released.</span>
+      {% else %}
+        <span style="font-size:0.85rem;color:var(--text-muted);">{{ escrow.get_status_display }}</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_body %}
+<script>
+  var CSRF = '{{ csrf_token }}';
+  var PAYSTACK_PUBLIC_KEY = '{{ paystack_public_key }}';
+  var CURRENT_USER_EMAIL = '{{ request.user.email }}';
+  var CURRENT_USER_ID = '{{ request.user.id }}';
+</script>
+<script src="{% static 'js/escrow-actions.js' %}?v=1.0.0"></script>
+{% endblock %}

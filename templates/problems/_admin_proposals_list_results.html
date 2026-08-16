@@ -1,0 +1,54 @@
+  <div style="display:flex;flex-direction:column;gap:1rem;">
+    {% for app in page_obj %}
+      <div class="card proposal-item" style="padding: 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem; margin-bottom: 0;">
+          <div style="flex: 1; min-width: 250px;">
+              <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+                  {% if app.team %}
+                  <a href="{% url 'teams:detail' app.team.id %}" style="font-size: 1.1rem; font-weight: 600; color: var(--primary); text-decoration: none;">
+                      {{ app.team.name }} (Team)
+                  </a>
+                  {% else %}
+                  <a href="{% url 'user_profile_detail' app.developer.id %}" style="font-size: 1.1rem; font-weight: 600; color: var(--primary); text-decoration: none;">
+                      @{{ app.developer.username }}
+                  </a>
+                  {% include "partials/verified_badge.html" with badge_user=app.developer %}
+                  {% endif %}
+                  {% if app.status == 'pending' %}<span class="badge badge-open" style="font-size: 0.65rem;">Pending</span>
+                  {% elif app.status == 'approved' %}<span class="badge badge-completed" style="font-size: 0.65rem;">Approved</span>
+                  {% else %}<span class="badge" style="background:var(--danger-bg);color:var(--danger);font-size: 0.65rem;">Rejected</span>{% endif %}
+              </div>
+              <p style="color: var(--text); font-size: 1rem; margin-bottom: 0.75rem;">
+                  Project: <strong>{{ app.problem.title }}</strong>
+              </p>
+              <div style="display: flex; gap: 2rem; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem; flex-wrap: wrap;">
+                  <span><i data-lucide="clock" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Duration: <strong>{{ app.estimated_duration }}</strong></span>
+                  <span><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:-2px;" aria-hidden="true"></i> Submitted: <strong>{{ app.created_at|date:"M d, Y" }}</strong></span>
+              </div>
+              {% if app.message %}
+                  <div style="background-color: var(--background); padding: 1rem; border-radius: var(--radius-md); font-style: italic; font-size: 0.9rem;">
+                      "{{ app.message }}"
+                  </div>
+              {% endif %}
+          </div>
+
+          {% if app.status == 'pending' %}
+          <div style="display: flex; flex-direction: column; gap: 0.5rem; min-width: 150px;">
+              <button onclick="handleApplicationAction({{ app.id }}, 'approve')" class="btn btn-primary">Approve Proposal</button>
+              <button onclick="handleApplicationAction({{ app.id }}, 'reject')" class="btn btn-secondary">Reject</button>
+          </div>
+          {% endif %}
+      </div>
+    {% empty %}
+      <div class="card" style="text-align: center; padding: 4rem; color: var(--text-muted); font-style: italic;">
+          No proposals match these filters.
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div style="display:flex;justify-content:center;gap:0.5rem;margin-top:1.5rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.previous_page_number }}&q={{ q }}&status={{ status }}">← Prev</a>{% endif %}
+    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" data-page-link href="?page={{ page_obj.next_page_number }}&q={{ q }}&status={{ status }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}

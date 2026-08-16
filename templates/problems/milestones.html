@@ -12,6 +12,7 @@
         {% else %}
           <em>not set yet — required before the first milestone submission</em>
         {% endif %}
+        &nbsp;•&nbsp; Allocated: <strong>{{ total_weight }}%</strong> of 100%
       </p>
     </div>
     <a href="{% url 'problems:chat' problem.pk %}" class="btn btn-secondary">← Back to Project Chat</a>
@@ -19,17 +20,21 @@
 
   {% if not milestones %}
   <div class="card" style="text-align:center;padding:3rem 2rem;">
-    <p style="color:var(--text-muted);">No milestones have been defined for this project yet. An admin can add them from the Manage Problems screen.</p>
+    <p style="color:var(--text-muted);">No milestones have been defined for this project yet. {% if is_developer_side %}Use the form below to propose one.{% else %}An admin or the assigned developer can add one.{% endif %}</p>
   </div>
   {% endif %}
 
   {% for m in milestones %}
-  <div class="card" style="padding:1.5rem 2rem;margin-bottom:1rem;">
+  <div class="card" style="padding:1.5rem 2rem;margin-bottom:1rem;{% if m.status == 'rejected' %}opacity:0.7;{% endif %}">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
       <div>
         <h3 style="font-size:1.1rem;margin-bottom:0.25rem;">{{ m.title }}</h3>
         <span class="badge badge-open">{{ m.percentage_weight }}% of project</span>
-        <span class="badge {% if m.status == 'confirmed' %}badge-completed{% elif m.status == 'submitted' %}badge-assigned{% else %}badge-open{% endif %}">{{ m.get_status_display }}</span>
+        <span class="badge {% if m.status == 'confirmed' %}badge-completed{% elif m.status == 'submitted' %}badge-assigned{% elif m.status == 'awaiting_topup' or m.status == 'awaiting_payout_details' %}badge-warning{% elif m.status != 'rejected' and m.status != 'transfer_failed' %}badge-open{% endif %}"
+          {% if m.status == 'rejected' or m.status == 'transfer_failed' %}style="background:var(--danger-bg);color:var(--danger);"{% endif %}>{{ m.get_status_display }}</span>
+        {% if m.proposed_by %}
+          <span style="font-size:0.75rem;color:var(--text-muted);">Proposed by @{{ m.proposed_by.username }}</span>
+        {% endif %}
         {% if m.status == 'confirmed' %}
           <span class="badge {% if m.github_sync_status == 'synced' %}badge-completed{% elif m.github_sync_status == 'failed' %}badge-warning{% else %}badge-open{% endif %}">
             GitHub: {{ m.get_github_sync_status_display }}
@@ -42,6 +47,9 @@
     </div>
 
     {% if m.note %}<p style="color:var(--text-muted);font-size:0.85rem;margin-top:0.75rem;">{{ m.note }}</p>{% endif %}
+    {% if m.status == 'rejected' and m.rejection_reason %}
+      <p style="color:var(--danger);font-size:0.85rem;margin-top:0.5rem;"><strong>Rejected:</strong> {{ m.rejection_reason }}</p>
+    {% endif %}
 
     {% if m.status == 'pending' and is_developer_side %}
     <form method="POST" action="{% url 'problems:milestone_submit' problem.pk %}" enctype="multipart/form-data" style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
@@ -66,13 +74,89 @@
     {% endif %}
 
     {% if m.status == 'submitted' and is_confirmer %}
-    <form method="POST" action="{% url 'problems:milestone_confirm' problem.pk %}" style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
-      {% csrf_token %}
-      <input type="hidden" name="milestone_id" value="{{ m.id }}">
-      <button type="submit" class="btn btn-primary">Confirm Milestone</button>
-    </form>
+    <div style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;display:flex;gap:0.75rem;flex-wrap:wrap;align-items:flex-start;">
+      <form method="POST" action="{% url 'problems:milestone_confirm' problem.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="milestone_id" value="{{ m.id }}">
+        <button type="submit" class="btn btn-primary">Confirm Milestone</button>
+      </form>
+      <details style="display:inline-block;">
+        <summary style="cursor:pointer;color:var(--danger);font-weight:500;font-size:0.85rem;list-style:none;padding:0.6rem 0;">Reject</summary>
+        <form method="POST" action="{% url 'problems:milestone_reject' problem.pk %}" style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.5rem;min-width:240px;">
+          {% csrf_token %}
+          <input type="hidden" name="milestone_id" value="{{ m.id }}">
+          <textarea name="reason" class="form-control" rows="2" placeholder="Reason (optional) — e.g. weight seems too high for this work"></textarea>
+          <button type="submit" class="btn btn-danger" style="align-self:flex-start;">Confirm Rejection</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+
+    {% if m.status == 'awaiting_topup' or m.status == 'transfer_failed' %}
+    {% if is_confirmer %}
+    <div style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
+      {% if m.status == 'transfer_failed' %}
+      <p style="color:var(--danger);font-size:0.85rem;margin-bottom:0.75rem;">The payout attempt failed. You can retry it — the underlying issue may have been resolved.</p>
+      {% endif %}
+      <form method="POST" action="{% url 'problems:milestone_confirm' problem.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="milestone_id" value="{{ m.id }}">
+        <button type="submit" class="btn btn-primary">Retry Release</button>
+      </form>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if m.status == 'awaiting_payout_details' %}
+    <p style="color:var(--warning);font-size:0.85rem;margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;">
+      This milestone is confirmed and funds are ready — waiting on the developer to add their payout details in Settings. It'll release automatically the moment they do.
+    </p>
     {% endif %}
   </div>
   {% endfor %}
+
+  {% if is_developer_side and remaining_weight > 0 %}
+  <div class="card" style="padding:1.5rem 2rem;margin-top:1.5rem;">
+    <h3 style="font-size:1rem;margin-bottom:0.25rem;">Propose a New Milestone</h3>
+    <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem;">
+      Report a finished checkpoint yourself — you have <strong>{{ remaining_weight }}%</strong> left to allocate.
+      It's submitted for review immediately; the poster or an admin still has to confirm it before any payment releases.
+    </p>
+    <form method="POST" action="{% url 'problems:milestone_propose' problem.pk %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="grid grid-cols-2" style="gap:1rem;">
+        <div class="form-group">
+          <label class="form-label">Title</label>
+          <input type="text" name="title" class="form-control" placeholder="e.g. User authentication complete" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Percentage Weight</label>
+          <select name="percentage_weight" class="form-control" required>
+            <option value="" disabled selected>Select a weight…</option>
+            {% if remaining_weight >= 25 %}<option value="25">25%</option>{% endif %}
+            {% if remaining_weight >= 50 %}<option value="50">50%</option>{% endif %}
+            {% if remaining_weight >= 75 %}<option value="75">75%</option>{% endif %}
+            {% if remaining_weight >= 100 %}<option value="100">100%</option>{% endif %}
+          </select>
+        </div>
+      </div>
+      {% if not problem.github_repo_url %}
+      <div class="form-group">
+        <label class="form-label">GitHub Repository URL (required)</label>
+        <input type="text" name="github_repo_url" class="form-control" placeholder="https://github.com/owner/repo" required>
+      </div>
+      {% endif %}
+      <div class="form-group">
+        <label class="form-label">Note</label>
+        <textarea name="note" class="form-control" rows="2" placeholder="What was completed for this milestone?"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Attachment (optional)</label>
+        <input type="file" name="attachment" class="form-control">
+      </div>
+      <button type="submit" class="btn btn-primary">Propose &amp; Submit</button>
+    </form>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

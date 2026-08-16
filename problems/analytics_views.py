@@ -5,7 +5,7 @@ Python. All data is live from the database; nothing here is hardcoded."""
 from datetime import timedelta
 
 from django.db.models import Count, Sum, Q
-from django.db.models.functions import TruncDate, TruncWeek
+from django.db.models.functions import TruncDate, TruncWeek, TruncMonth
 from django.http import JsonResponse
 from django.utils import timezone
 
@@ -46,9 +46,10 @@ def dashboard_analytics_view(request):
         problems_qs = problems_qs.filter(created_at__gte=start)
         transactions_qs = transactions_qs.filter(created_at__gte=start)
 
-    # 1. User growth over time
+    # 1. User growth by month (bar chart — count of new users per month,
+    # independent of the daily/weekly granularity used for the other charts).
     user_growth = list(
-        users_qs.annotate(period=trunc('date_joined')).values('period')
+        users_qs.annotate(period=TruncMonth('date_joined')).values('period')
         .annotate(count=Count('id')).order_by('period')
     )
 

@@ -1,15 +1,6 @@
 from rest_framework import serializers
-from .models import Problem, Application, ProgressUpdate, Message, Escrow, EscrowTransaction, Milestone
+from .models import Problem, Application, Message, Escrow, EscrowTransaction, Milestone
 from users.serializers import PublicUserSerializer
-
-
-class ProgressUpdateSerializer(serializers.ModelSerializer):
-    developer_details = PublicUserSerializer(source='developer', read_only=True)
-
-    class Meta:
-        model = ProgressUpdate
-        fields = '__all__'
-        read_only_fields = ('developer',)
 
 
 class ProblemSerializer(serializers.ModelSerializer):

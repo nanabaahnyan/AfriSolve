@@ -21,7 +21,7 @@
                 <label style="display: flex; align-items: start; gap: 1rem; cursor: pointer;">
                     {{ settings_form.email_notifications }}
                     <div>
-                        <span style="font-weight: 700; display: block;">Email Notifications</span>
+                        <span style="font-weight: 500; display: block;">Email Notifications</span>
                         <span style="color: var(--text-muted); font-size: 0.85rem;">Receive emails for system matching, applications, and escrow updates.</span>
                     </div>
                 </label>
@@ -29,7 +29,7 @@
                 <label style="display: flex; align-items: start; gap: 1rem; cursor: pointer;">
                     {{ settings_form.browser_notifications }}
                     <div>
-                        <span style="font-weight: 700; display: block;">Browser Notifications</span>
+                        <span style="font-weight: 500; display: block;">Browser Notifications</span>
                         <span style="color: var(--text-muted); font-size: 0.85rem;">Receive live push messages in-app for chat messages and notifications.</span>
                     </div>
                 </label>
@@ -37,7 +37,7 @@
                 <label style="display: flex; align-items: start; gap: 1rem; cursor: pointer; border-top: 1px solid var(--border); padding-top: 1.25rem;">
                     {{ settings_form.public_profile }}
                     <div>
-                        <span style="font-weight: 700; display: block;">Public Profile Visibility</span>
+                        <span style="font-weight: 500; display: block;">Public Profile Visibility</span>
                         <span style="color: var(--text-muted); font-size: 0.85rem;">Allow non-registered users and posters to view your public profile page.</span>
                     </div>
                 </label>
@@ -45,7 +45,7 @@
                 <label style="display: flex; align-items: start; gap: 1rem; cursor: pointer;">
                     {{ settings_form.show_email }}
                     <div>
-                        <span style="font-weight: 700; display: block;">Show Email Publicly</span>
+                        <span style="font-weight: 500; display: block;">Show Email Publicly</span>
                         <span style="color: var(--text-muted); font-size: 0.85rem;">Display your primary email address on your public profile card.</span>
                     </div>
                 </label>
@@ -54,6 +54,92 @@
             <button type="submit" class="btn btn-primary" style="font-weight: bold; padding: 0.8rem 2rem;">Save Preferences</button>
         </form>
     </div>
+
+    <!-- Payout Details (developers only) -->
+    {% if request.user.role == 'developer' %}
+    <div class="card" style="padding: 2.5rem; margin-top: 2rem;">
+        <h3 style="font-size: 1.4rem; border-bottom: 2px solid var(--border); padding-bottom: 0.5rem; margin-bottom: 1.5rem; color: var(--primary);">Payout Details</h3>
+
+        <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
+            Where AfriSolve Hub sends your milestone payouts. Required before any confirmed milestone can actually release funds to you.
+        </p>
+
+        {% if request.user.paystack_recipient_code %}
+        <div style="background: var(--success-bg); border: 1px solid var(--success); border-radius: 4px; padding: 1rem 1.25rem; margin-bottom: 1.5rem;">
+            <strong style="color: var(--success);">On file:</strong>
+            {{ request.user.payout_provider_name }} — {{ request.user.payout_account_number }}
+            {% if request.user.payout_account_name %}({{ request.user.payout_account_name }}){% endif %}
+        </div>
+        {% else %}
+        <div style="background: var(--warning-bg); border: 1px solid var(--warning); border-radius: 4px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; color: var(--warning); font-weight: 500; font-size: 0.9rem;">
+            No payout details on file yet — any milestone payment due to you will wait until you add one.
+        </div>
+        {% endif %}
+
+        {{ payout_providers|json_script:"payout-providers-data" }}
+
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_payout">
+            <div class="grid grid-cols-2">
+                <div class="form-group">
+                    <label class="form-label">Payout Method</label>
+                    <select name="payout_method" id="payout-method" class="form-control" required>
+                        <option value="" disabled {% if not request.user.payout_method %}selected{% endif %}>Select method…</option>
+                        <option value="mobile_money" {% if request.user.payout_method == 'mobile_money' %}selected{% endif %}>Mobile Money</option>
+                        <option value="bank" {% if request.user.payout_method == 'bank' %}selected{% endif %}>Bank Account</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Provider</label>
+                    <select name="payout_provider_code" id="payout-provider" class="form-control" required>
+                        <option value="" disabled selected>Select method first…</option>
+                    </select>
+                    <input type="hidden" name="payout_provider_name" id="payout-provider-name">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Account Number</label>
+                <input type="text" name="payout_account_number" class="form-control" value="{{ request.user.payout_account_number|default:'' }}" placeholder="e.g. 0551234567" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="font-weight: bold; padding: 0.8rem 2rem;">Save Payout Details</button>
+        </form>
+    </div>
+
+    <script>
+        (function () {
+            var data = JSON.parse(document.getElementById('payout-providers-data').textContent);
+            var methodSelect = document.getElementById('payout-method');
+            var providerSelect = document.getElementById('payout-provider');
+            var providerNameInput = document.getElementById('payout-provider-name');
+            var currentProviderCode = '{{ request.user.payout_provider_code|default:"" }}';
+
+            function updateProviderName() {
+                var selected = providerSelect.options[providerSelect.selectedIndex];
+                providerNameInput.value = selected ? (selected.dataset.name || selected.textContent) : '';
+            }
+
+            function updatePayoutProviders() {
+                var method = methodSelect.value;
+                var list = data[method] || [];
+                providerSelect.innerHTML = '<option value="" disabled selected>Select provider…</option>';
+                list.forEach(function (p) {
+                    var opt = document.createElement('option');
+                    opt.value = p.code;
+                    opt.textContent = p.name;
+                    opt.dataset.name = p.name;
+                    if (p.code === currentProviderCode) opt.selected = true;
+                    providerSelect.appendChild(opt);
+                });
+                updateProviderName();
+            }
+
+            methodSelect.addEventListener('change', updatePayoutProviders);
+            providerSelect.addEventListener('change', updateProviderName);
+            if (methodSelect.value) updatePayoutProviders();
+        })();
+    </script>
+    {% endif %}
 
     <!-- Security Credentials / Change Password -->
     <div class="card" style="padding: 2.5rem; margin-top: 2rem;">

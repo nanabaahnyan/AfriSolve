@@ -8,12 +8,17 @@ import decimal
 
 from django.utils import timezone
 
-from .models import Escrow, EscrowTransaction, Message
+from .models import Escrow, EscrowTransaction, Message, Milestone
 from .paystack import transfer_funds
 
 
 def _round(amount):
     return decimal.Decimal(str(amount)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+
+
+def _admin_users():
+    from users.models import CustomUser
+    return CustomUser.objects.filter(role='admin')
 
 
 def release_milestone(milestone):
@@ -33,6 +38,13 @@ def release_milestone(milestone):
 
     release_amount = _round(escrow.agreed_cost * milestone.percentage_weight / decimal.Decimal('100'))
 
+    if release_amount <= 0:
+        # A 0%-weight milestone (e.g. the auto-created kickoff/repo-setup
+        # checkpoint) has nothing to release. Confirming it moves no money
+        # and must never trigger a real Paystack transfer of nothing, nor
+        # count toward "all milestones confirmed -> project complete" below.
+        return True, "This milestone carries 0% weight — nothing to release."
+
     if release_amount > escrow.remaining_available():
         milestone.status = 'awaiting_topup'
         milestone.save(update_fields=['status'])
@@ -42,7 +54,7 @@ def release_milestone(milestone):
         from notifications.utils import notify
         notify(
             problem.poster,
-            f"⚠️ Milestone '{milestone.title}' on '{problem.title}' can't be released — only "
+            f"Milestone '{milestone.title}' on '{problem.title}' can't be released — only "
             f"{escrow.remaining_available()} GHS remains in escrow, {release_amount} GHS is due. "
             f"Please top up the remaining balance ({escrow.topup_amount()} GHS).",
             subject=f"AfriSolve Hub: Escrow top-up needed for '{problem.title}'",
@@ -53,10 +65,56 @@ def release_milestone(milestone):
     if not recipient:
         return False, "No assigned developer to receive the payout."
 
+    if not recipient.paystack_recipient_code:
+        milestone.status = 'awaiting_payout_details'
+        milestone.save(update_fields=['status'])
+
+        from notifications.utils import notify
+        notify(
+            recipient,
+            f"Milestone '{milestone.title}' on '{problem.title}' was confirmed and "
+            f"{release_amount} GHS is ready to release, but you haven't added your payout "
+            f"details yet. Add them in Settings to receive this payment.",
+            subject="AfriSolve Hub: Add your payout details to get paid",
+        )
+        notify(
+            problem.poster,
+            f"Milestone '{milestone.title}' on '{problem.title}' was confirmed — payment is "
+            f"held until {recipient.username} adds their payout details. No action needed from you.",
+            subject=f"AfriSolve Hub: Payout pending on '{problem.title}'",
+        )
+        return False, (
+            f"{recipient.username} hasn't added payout details yet — {release_amount} GHS "
+            f"is ready and will release automatically once they do."
+        )
+
     net = escrow.net_payout(release_amount)
     result = transfer_funds(recipient, net, f"Milestone '{milestone.title}' release for '{problem.title}'")
     if not result.get('status'):
-        return False, result.get('message', 'Transfer failed.')
+        # A real Paystack Transfer failure (bad recipient, insufficient
+        # platform balance, API error, etc.) must never leave the milestone
+        # silently stuck on whatever status it happened to have going in —
+        # that's invisible to everyone and nothing will ever retry it again.
+        failure_message = result.get('message', 'Transfer failed.')
+        milestone.status = 'transfer_failed'
+        milestone.save(update_fields=['status'])
+
+        from notifications.utils import notify
+        notify(
+            problem.poster,
+            f"The payout for milestone '{milestone.title}' on '{problem.title}' ({release_amount} GHS) "
+            f"failed: {failure_message}. An admin has been notified to retry it.",
+            subject=f"AfriSolve Hub: Payout failed on '{problem.title}'",
+        )
+        for admin in _admin_users():
+            notify(
+                admin,
+                f"Payout of {release_amount} GHS to {recipient.username} for milestone "
+                f"'{milestone.title}' on '{problem.title}' failed: {failure_message}. "
+                f"Retry it from Manage Problems.",
+                subject=f"AfriSolve Hub: Payout failed — action needed on '{problem.title}'",
+            )
+        return False, f"Payout failed: {failure_message}"
 
     EscrowTransaction.objects.create(
         escrow=escrow, milestone=milestone, type='release', amount=release_amount,
@@ -66,7 +124,12 @@ def release_milestone(milestone):
     milestone.status = 'confirmed'
     milestone.save(update_fields=['status'])
 
-    all_confirmed = not problem.milestones.exclude(status='confirmed').exists()
+    # 0%-weight checkpoints (like the auto-created kickoff milestone) never
+    # count toward "is the paid work actually done" — only real, weighted
+    # milestones can complete the project. Rejected milestones are also
+    # excluded — they'll never become confirmed, so they must not block
+    # completion forever.
+    all_confirmed = not problem.milestones.exclude(status__in=['confirmed', 'rejected']).exclude(percentage_weight=0).exists()
     if all_confirmed or escrow.amount_released >= _round(escrow.agreed_cost):
         escrow.status = 'completed'
         escrow.completed_at = timezone.now()
@@ -82,7 +145,7 @@ def release_milestone(milestone):
     from notifications.utils import notify
     notify(
         recipient,
-        f"💰 {net} GHS released for milestone '{milestone.title}' on '{problem.title}'.",
+        f"{net} GHS released for milestone '{milestone.title}' on '{problem.title}'.",
         subject=f"AfriSolve Hub: Milestone payout released",
     )
     return True, f"Released {release_amount} GHS (net {net} GHS) to the developer."
@@ -100,6 +163,20 @@ def attempt_pending_topup_releases(escrow):
     if not problem.milestones.filter(status='awaiting_topup').exists() and escrow.status == 'awaiting_topup':
         escrow.status = 'funded'
         escrow.save(update_fields=['status'])
+
+
+def attempt_pending_payout_releases(user):
+    """Called right after a developer saves their payout details — retries
+    every milestone across every project they're waiting on, so the payout
+    they just unblocked (and any others) releases immediately instead of
+    waiting for someone else to happen to confirm another milestone later."""
+    blocked = Milestone.objects.filter(
+        status='awaiting_payout_details', problem__assigned_developer=user,
+    ).select_related('problem').order_by('problem_id', 'order', 'id')
+    for milestone in blocked:
+        milestone.status = 'submitted'  # re-open so release_milestone can re-evaluate it
+        milestone.save(update_fields=['status'])
+        release_milestone(milestone)
 
 
 def process_forfeiture(escrow, remaining):
@@ -144,7 +221,7 @@ def process_forfeiture(escrow, remaining):
     from notifications.utils import notify
     notify(
         recipient,
-        f"💸 {payout} GHS from the escrow for '{problem.title}' has been transferred to you following forfeiture.",
+        f"{payout} GHS from the escrow for '{problem.title}' has been transferred to you following forfeiture.",
         subject="AfriSolve Hub: Forfeiture payout processed",
     )
     return True, f"{payout} GHS transferred to {recipient.username}."

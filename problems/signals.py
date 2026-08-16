@@ -20,17 +20,28 @@ def broadcast_new_message(sender, instance, created, **kwargs):
     if channel_layer is None:
         return
 
-    async_to_sync(channel_layer.group_send)(
-        f'chat_{instance.problem_id}',
-        {
-            'type': 'chat_message',
-            'message': {
-                'id': instance.id,
-                'sender_id': instance.sender_id,
-                'sender_username': instance.sender.username,
-                'content': instance.content,
-                'attachment_url': instance.attachment.url if instance.attachment else None,
-                'created_at': instance.created_at.isoformat(),
+    try:
+        async_to_sync(channel_layer.group_send)(
+            f'chat_{instance.problem_id}',
+            {
+                'type': 'chat_message',
+                'message': {
+                    'id': instance.id,
+                    'sender_id': instance.sender_id,
+                    'sender_username': instance.sender.username,
+                    'content': instance.content,
+                    'attachment_url': instance.attachment.url if instance.attachment else None,
+                    'created_at': instance.created_at.isoformat(),
+                },
             },
-        },
-    )
+        )
+    except Exception:
+        # A broker hiccup (e.g. Redis briefly unreachable) must never turn a
+        # normal message save into a 500 — the message is already persisted;
+        # only the live push is skipped, same degrade-gracefully pattern as
+        # the GitHub sync task enqueue in problems/views.py.
+        import logging
+        logging.getLogger(__name__).warning(
+            "Could not broadcast chat message %s over WebSocket (channel layer unavailable).",
+            instance.id,
+        )

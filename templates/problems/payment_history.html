@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Payment & Agreement History — AfriSolve{% endblock %}
+{% block content %}
+<div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">Payment &amp; Agreement History</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">
+        {% if is_admin_viewer %}Every successful escrow transaction across the platform.
+        {% else %}Every successful transaction on projects you're involved in.{% endif %}
+      </p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
+  </div>
+
+  <div class="card" style="padding:0;margin-bottom:2rem;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Project</th><th>Type</th><th>Milestone</th><th>Amount (GHS)</th><th>Reference</th><th>Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for tx in page_obj %}
+          <tr>
+            <td><a href="{% url 'problems:chat' tx.escrow.problem.id %}" style="color:var(--primary);">{{ tx.escrow.problem.title }}</a></td>
+            <td>
+              <span class="badge {% if tx.type == 'deposit' or tx.type == 'topup' %}badge-open{% elif tx.type == 'release' %}badge-completed{% else %}badge-warning{% endif %}">{{ tx.get_type_display }}</span>
+            </td>
+            <td>{% if tx.milestone %}{{ tx.milestone.title }}{% else %}—{% endif %}</td>
+            <td>{{ tx.amount|floatformat:2 }}</td>
+            <td style="font-size:0.8rem;color:var(--text-muted);">{{ tx.paystack_reference|default:"—" }}</td>
+            <td style="color:var(--text-muted);font-size:0.85rem;">{{ tx.created_at|date:"M d, Y H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No transactions yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <div style="display:flex;justify-content:center;gap:0.5rem;margin-bottom:2rem;">
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" href="?page={{ page_obj.previous_page_number }}">← Prev</a>{% endif %}
+    <span style="align-self:center;color:var(--text-muted);font-size:0.85rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="btn btn-secondary" href="?page={{ page_obj.next_page_number }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}
+
+  <h2 style="font-size:1.2rem;margin-bottom:1rem;">Escrow Agreements</h2>
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr><th>Project</th><th>Agreed Cost</th><th>Status</th><th style="text-align:right;">Agreement</th></tr>
+        </thead>
+        <tbody>
+          {% for escrow in escrows %}
+          <tr>
+            <td><a href="{% url 'problems:chat' escrow.problem.id %}" style="color:var(--primary);">{{ escrow.problem.title }}</a></td>
+            <td>{{ escrow.agreed_cost|floatformat:0 }} GHS</td>
+            <td><span class="badge badge-open">{{ escrow.get_status_display }}</span></td>
+            <td style="text-align:right;">
+              {% if escrow.status != 'proposed' %}
+              <a href="{% url 'problems:escrow_agreement_pdf' escrow.id %}" target="_blank" class="btn btn-secondary" style="padding:0.35rem 0.8rem;font-size:0.8rem;">
+                <i data-lucide="file-text" style="width:13px;height:13px;" aria-hidden="true"></i> Download PDF
+              </a>
+              {% else %}
+              <span style="color:var(--text-muted);font-size:0.8rem;">Not yet agreed</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:2rem;">No escrow agreements yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

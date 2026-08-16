@@ -1,8 +1,10 @@
+from decimal import Decimal, InvalidOperation
+
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
-from .models import Problem, Application, ProgressUpdate, Message, Escrow, EscrowTransaction, ProblemAttachment
-from .serializers import ProblemSerializer, ApplicationSerializer, ProgressUpdateSerializer, MessageSerializer, EscrowSerializer
+from .models import Problem, Application, Message, Escrow, EscrowTransaction, ProblemAttachment
+from .serializers import ProblemSerializer, ApplicationSerializer, MessageSerializer, EscrowSerializer
 from .authz import get_problem_team, is_authorized_for_chat, get_chat_participants
 
 class ProblemListCreateView(generics.ListCreateAPIView):
@@ -85,53 +87,6 @@ class ApplicationListView(generics.ListAPIView):
             return Application.objects.filter(problem__poster=user)
         return Application.objects.filter(developer=user)
 
-class ProgressUpdateCreateView(generics.CreateAPIView):
-    queryset = ProgressUpdate.objects.all()
-    serializer_class = ProgressUpdateSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def perform_create(self, serializer):
-        try:
-            problem = serializer.validated_data['problem']
-            percentage = serializer.validated_data['percentage']
-            if problem.assigned_developer != self.request.user and not self.request.user.is_staff:
-                raise Exception("Only the assigned developer can update progress.")
-            
-            serializer.save(developer=self.request.user)
-
-            # FR-31: notify the poster on every milestone update, in-app + email.
-            from notifications.utils import notify
-            notify(
-                problem.poster,
-                f"📊 Progress update on '{problem.title}': now at {percentage}%.",
-                subject=f"AfriSolve Hub: Progress update on '{problem.title}'",
-            )
-
-            # If progress percentage is 100%, trigger the escrow completion review clock
-            if percentage == 100:
-                escrow = getattr(problem, 'escrow', None)
-                if escrow and escrow.status == 'funded':
-                    from django.utils import timezone
-                    escrow.completed_at = timezone.now()
-                    escrow.save()
-
-                    # Create System Message in Chat
-                    Message.objects.create(
-                        problem=problem,
-                        sender=self.request.user,
-                        content="SYSTEM: Developer has marked the project as 100% Completed. The 7-day review period has started. Poster, please review the deliverables and Release Escrow or open a dispute."
-                    )
-        except Exception as e:
-            raise PermissionDenied(str(e))
-
-class ProgressUpdateListView(generics.ListAPIView):
-    serializer_class = ProgressUpdateSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        problem_id = self.kwargs['problem_id']
-        return ProgressUpdate.objects.filter(problem_id=problem_id).order_by('-created_at')
-
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -161,10 +116,13 @@ class MessageListCreateView(generics.ListCreateAPIView):
                 preview = message.content if len(message.content) <= 80 else message.content[:77] + '...'
                 for recipient in get_chat_participants(problem):
                     if recipient != user:
+                        # In-app only — an email per chat message would be
+                        # spammy for an active conversation.
                         notify(
                             recipient,
-                            f"💬 New message from {user.username} on '{problem.title}': {preview}",
+                            f"New message from {user.username} on '{problem.title}': {preview}",
                             subject=f"AfriSolve Hub: New message on '{problem.title}'",
+                            send_email=False,
                         )
         else:
             raise PermissionDenied("You are not authorized to send messages for this project.")
@@ -189,6 +147,17 @@ class ApplicationResponseView(generics.UpdateAPIView):
             from django.utils import timezone
             from notifications.utils import notify
 
+            # Safety net for the "finish one before starting another" rule —
+            # the submission-time check in problem_detail_view already
+            # blocks most cases, but a developer/team could have multiple
+            # pending applications submitted before either was approved.
+            if application.team:
+                if Application.objects.filter(team=application.team, status='approved').exclude(problem=problem).exclude(problem__status='completed').exists():
+                    return Response({"error": f"Team '{application.team.name}' already has an active project — it must be completed before taking on another."}, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                if Application.objects.filter(developer=application.developer, team__isnull=True, status='approved').exclude(problem=problem).exclude(problem__status='completed').exists():
+                    return Response({"error": f"{application.developer.username} already has an active solo project — it must be completed before taking on another."}, status=status.HTTP_400_BAD_REQUEST)
+
             application.status = 'approved'
             application.save()
 
@@ -201,21 +170,36 @@ class ApplicationResponseView(generics.UpdateAPIView):
             # Reject other applications for this problem
             Application.objects.filter(problem=problem).exclude(id=application.id).update(status='rejected')
 
+            # Auto-create a 0%-weight kickoff milestone so the developer can
+            # submit their GitHub repo link immediately, without waiting on
+            # an admin to define the project's real (paid) milestones first.
+            # 0% weight means confirming it never releases any escrow funds
+            # — it exists purely to capture the repo link and unblock the
+            # GitHub fork-sync as early as possible.
+            from .models import Milestone
+            if not problem.milestones.exists():
+                Milestone.objects.create(
+                    problem=problem,
+                    title='Project Kickoff & Repository Setup',
+                    percentage_weight=0,
+                    order=0,
+                )
+
             notify(
                 application.developer,
-                f"🎉 Your application for '{problem.title}' has been approved! The project is now assigned to you.",
+                f"Your application for '{problem.title}' has been approved! The project is now assigned to you.",
                 subject="AfriSolve Hub: Application approved",
             )
             notify(
                 problem.poster,
-                f"👨‍💻 {application.developer.username} has been assigned to your project '{problem.title}'.",
+                f"{application.developer.username} has been assigned to your project '{problem.title}'.",
                 subject="AfriSolve Hub: Developer assigned",
             )
             if application.team:
                 for membership in application.team.memberships.exclude(developer=application.developer):
                     notify(
                         membership.developer,
-                        f"🎉 Your team '{application.team.name}' has been assigned to project '{problem.title}'!",
+                        f"Your team '{application.team.name}' has been assigned to project '{problem.title}'!",
                         subject="AfriSolve Hub: Team assigned",
                     )
 
@@ -268,6 +252,12 @@ class EscrowProposeView(generics.CreateAPIView):
             status='agreed',
             funding_percent_choice=funding_percent_choice,
         )
+
+        # Keep the Problem's displayed budget in sync with the agreed escrow
+        # cost — otherwise admin list views show "—" even after an amount
+        # has genuinely been set for the project.
+        problem.budget = agreed_cost
+        problem.save(update_fields=['budget'])
 
         Message.objects.create(
             problem=problem,
@@ -487,7 +477,7 @@ class EscrowQuitView(generics.UpdateAPIView):
         for admin in CustomUser.objects.filter(role='admin'):
             notify(
                 admin,
-                f"⚠️ {user.username} reported quitting on project '{problem.title}'. Remaining escrow balance needs review.",
+                f"{user.username} reported quitting on project '{problem.title}'. Remaining escrow balance needs review.",
                 subject="AfriSolve Hub: Forfeiture review needed",
             )
 
@@ -779,12 +769,29 @@ def problem_detail_view(request, pk):
             team_id = request.POST.get('team_id')
 
             team = None
+            blocked = False
             if team_id:
                 from teams.models import Team
                 team = Team.objects.filter(id=team_id, leader=user, status='active').first()
                 if not team:
                     django_messages.error(request, 'You can only apply on behalf of an active team you lead.')
                     return redirect('problems:detail', pk=pk)
+                # A team must finish its current assignment before taking on
+                # another — but this is independent of any solo work its
+                # individual members are doing on the side.
+                if Application.objects.filter(team=team, status='approved').exclude(problem__status='completed').exists():
+                    django_messages.error(request, f"Team '{team.name}' already has an active project — it must be completed before taking on another.")
+                    blocked = True
+            else:
+                # A solo developer must finish their own active solo
+                # assignment first. Being on an active team project doesn't
+                # block this — team and solo work are tracked independently.
+                if Application.objects.filter(developer=user, team__isnull=True, status='approved').exclude(problem__status='completed').exists():
+                    django_messages.error(request, 'You already have an active solo project — finish it before applying to another.')
+                    blocked = True
+
+            if blocked:
+                return redirect('problems:detail', pk=pk)
 
             if estimated_duration:
                 Application.objects.create(
@@ -887,9 +894,22 @@ def problem_post_view(request):
         location = request.POST.get('location', '').strip()
         description = request.POST.get('description', '').strip()
         business_impact = request.POST.get('business_impact', '').strip()
+        budget_raw = request.POST.get('budget', '').strip()
 
         if category == 'Other' and category_other:
             category = category_other
+
+        budget = None
+        if budget_raw:
+            try:
+                budget = Decimal(budget_raw)
+                if budget < 0:
+                    raise InvalidOperation
+            except InvalidOperation:
+                django_messages.error(request, 'Budget must be a valid positive number.')
+                return render(request, 'problems/post.html', {
+                    'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
+                })
 
         if not (title and category and description):
             django_messages.error(request, 'Title, category, and description are required.')
@@ -904,6 +924,8 @@ def problem_post_view(request):
                 location=location,
                 description=description,
                 business_impact=business_impact,
+                budget=budget,
+                image=request.FILES.get('image'),
                 poster=request.user,
             )
             for f in request.FILES.getlist('attachments'):
@@ -914,65 +936,6 @@ def problem_post_view(request):
     return render(request, 'problems/post.html', {
         'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
     })
-
-
-@login_required
-@require_POST
-def progress_create_view(request, pk=None):
-    """Progress update endpoint supporting both standard HTML form POSTs and AJAX calls."""
-    from django.http import JsonResponse
-    problem_id = request.POST.get('problem')
-    percentage = request.POST.get('percentage')
-    note = request.POST.get('note', '')
-
-    is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('ajax') == 'true'
-
-    try:
-        problem = Problem.objects.get(id=problem_id)
-        if problem.assigned_developer != request.user and not request.user.is_staff:
-            if is_ajax:
-                return JsonResponse({'error': 'Unauthorized'}, status=403)
-            django_messages.error(request, 'Unauthorized to update progress for this project.')
-            return redirect('dashboard')
-
-        update = ProgressUpdate.objects.create(
-            problem=problem,
-            developer=request.user,
-            percentage=int(percentage),
-            note=note,
-            attachment=request.FILES.get('attachment'),
-        )
-
-        from notifications.utils import notify
-        notify(
-            problem.poster,
-            f"📊 Progress update on '{problem.title}': now at {update.percentage}%.",
-            subject=f"AfriSolve Hub: Progress update on '{problem.title}'",
-        )
-
-        if int(percentage) == 100:
-            escrow = getattr(problem, 'escrow', None)
-            if escrow and escrow.status == 'funded':
-                from django.utils import timezone
-                escrow.completed_at = timezone.now()
-                escrow.save()
-                Message.objects.create(
-                    problem=problem,
-                    sender=request.user,
-                    content="SYSTEM: Developer has marked the project as 100% Completed. The 7-day review period has started. Poster, please review the deliverables and Release Escrow or open a dispute."
-                )
-
-        if is_ajax:
-            return JsonResponse({'success': True, 'percentage': update.percentage})
-        
-        django_messages.success(request, f"Progress successfully updated to {update.percentage}%!")
-        return redirect('dashboard')
-
-    except Exception as e:
-        if is_ajax:
-            return JsonResponse({'error': str(e)}, status=400)
-        django_messages.error(request, f"Error updating progress: {str(e)}")
-        return redirect('dashboard')
 
 
 # ──────────────────────────────────────────────
@@ -993,12 +956,52 @@ def milestones_view(request, pk):
     )
     is_confirmer = (request.user == problem.poster) or request.user.is_staff or request.user.role == 'admin'
 
+    from django.db.models import Sum
+    import decimal
+    total_weight = problem.milestones.exclude(status='rejected').aggregate(
+        total=Sum('percentage_weight')
+    )['total'] or decimal.Decimal('0')
+    remaining_weight = decimal.Decimal('100') - total_weight
+
     return render(request, 'problems/milestones.html', {
         'problem': problem,
         'milestones': problem.milestones.all(),
         'is_developer_side': is_developer_side,
         'is_confirmer': is_confirmer,
+        'total_weight': total_weight,
+        'remaining_weight': remaining_weight,
     })
+
+
+def _enqueue_github_sync(milestone):
+    """Kicks off the fork-or-pull-latest task for this milestone's repo.
+    Never raises — the caller's request must always succeed regardless of
+    whether the sync could even be *enqueued* (no Celery worker/broker
+    running locally), not just whether the GitHub API call later fails."""
+    try:
+        from .tasks import sync_milestone_github_task
+        sync_milestone_github_task.delay(milestone.id)
+        return "GitHub sync started."
+    except Exception as exc:
+        milestone.github_sync_status = 'failed'
+        milestone.github_sync_error = f"Could not queue sync task: {exc}"
+        milestone.save(update_fields=['github_sync_status', 'github_sync_error'])
+        import logging
+        logging.getLogger(__name__).warning("Could not enqueue GitHub sync for milestone %s: %s", milestone.id, exc)
+        return "GitHub sync could not be started (see admin GitHub Sync Status to retry)."
+
+
+def _attempt_escrow_release(problem, milestone):
+    """Attempts the proportional escrow release for a confirmed milestone.
+    A no-op (returns '') if the project has no escrow yet — e.g. the
+    0%-weight kickoff milestone, which is often auto-confirmed before an
+    admin has even proposed a cost."""
+    escrow = getattr(problem, 'escrow', None)
+    if not escrow:
+        return ""
+    from .escrow_engine import release_milestone
+    _released, release_msg = release_milestone(milestone)
+    return f" {release_msg}"
 
 
 @login_required
@@ -1006,7 +1009,16 @@ def milestones_view(request, pk):
 def milestone_submit_view(request, pk):
     """Developer marks a milestone 'submitted'. A valid GitHub repo URL is
     required — either already set on the Problem, or provided in this
-    submission, per item 3."""
+    submission, per item 3. Submitting is what triggers the GitHub
+    fork-or-pull-latest sync (not confirming) — the developer's own act of
+    updating their progress is what pulls their latest commits into the
+    admin's copy, with no separate admin action needed for that part.
+
+    A 0%-weight milestone (e.g. the auto-created kickoff/repo-setup
+    checkpoint) carries no payment, so it's auto-confirmed immediately on
+    submission instead of waiting on the poster/admin — there's nothing
+    financial to gate. Real, weighted milestones still require the poster
+    or an admin to confirm them before any escrow funds release."""
     problem = get_object_or_404(Problem, pk=pk)
     milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
 
@@ -1037,21 +1049,63 @@ def milestone_submit_view(request, pk):
     milestone.submitted_at = _tz.now()
     milestone.save()
 
+    sync_message = _enqueue_github_sync(milestone)
+
     from notifications.utils import notify
     notify(
         problem.poster,
-        f"📍 Milestone '{milestone.title}' on '{problem.title}' was submitted for your review.",
+        f"Milestone '{milestone.title}' on '{problem.title}' was submitted for your review.",
         subject=f"AfriSolve Hub: Milestone submitted on '{problem.title}'",
     )
-    django_messages.success(request, f"Milestone '{milestone.title}' submitted for review.")
+
+    # Give admins an automatic receipt too — the repo link and requirements
+    # note are included right in the notification so there's a record they
+    # were received, without an admin having to go looking for them.
+    from users.models import CustomUser
+    admin_message = (
+        f"{request.user.username} submitted milestone '{milestone.title}' on '{problem.title}' "
+        f"for review. GitHub repo: {repo_url}."
+    )
+    if milestone.note:
+        admin_message += f" Note: {milestone.note}"
+    for admin in CustomUser.objects.filter(role='admin'):
+        notify(
+            admin,
+            admin_message,
+            subject=f"AfriSolve Hub: Milestone submitted for review — '{problem.title}'",
+        )
+
+    if milestone.percentage_weight == 0:
+        milestone.status = 'confirmed'
+        milestone.confirmed_at = _tz.now()
+        milestone.save(update_fields=['status', 'confirmed_at'])
+
+        recipient = problem.assigned_developer
+        if recipient:
+            notify(
+                recipient,
+                f"Your milestone '{milestone.title}' on '{problem.title}' was automatically "
+                f"confirmed — it carries no payment, so no review step was needed.",
+                subject=f"AfriSolve Hub: Milestone auto-confirmed on '{problem.title}'",
+            )
+        release_message = _attempt_escrow_release(problem, milestone)
+        django_messages.success(
+            request,
+            f"Milestone '{milestone.title}' submitted and auto-confirmed (0% weight — no payment involved). "
+            f"{sync_message}{release_message}",
+        )
+    else:
+        django_messages.success(request, f"Milestone '{milestone.title}' submitted for review. {sync_message}")
+
     return redirect('problems:milestones', pk=pk)
 
 
 @login_required
 @require_POST
 def milestone_confirm_view(request, pk):
-    """Poster or admin confirms a submitted milestone. Triggers the item 3
-    GitHub sync task; item 4 hooks escrow release into this same action."""
+    """Poster or admin confirms a submitted milestone, releasing its share
+    of the escrow (item 4). The GitHub sync itself already happened at
+    submission time — confirming here is purely the payment-release gate."""
     problem = get_object_or_404(Problem, pk=pk)
     milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
 
@@ -1059,8 +1113,12 @@ def milestone_confirm_view(request, pk):
         django_messages.error(request, "Only the project poster or an admin can confirm a milestone.")
         return redirect('problems:milestones', pk=pk)
 
-    if milestone.status != 'submitted':
-        django_messages.error(request, "Only a submitted milestone can be confirmed.")
+    # 'awaiting_topup'/'transfer_failed' are retryable — the money/payout
+    # situation may well have changed since the original block (topped up,
+    # payout details added, a transient Paystack error resolved), and
+    # otherwise there'd be no way to ever retry a stuck release at all.
+    if milestone.status not in ('submitted', 'awaiting_topup', 'transfer_failed'):
+        django_messages.error(request, "Only a submitted (or stuck/retryable) milestone can be confirmed.")
         return redirect('problems:milestones', pk=pk)
 
     from django.utils import timezone as _tz
@@ -1069,39 +1127,257 @@ def milestone_confirm_view(request, pk):
     milestone.confirmed_by = request.user
     milestone.save()
 
-    # The milestone confirmation itself must always succeed even if the
-    # GitHub sync can't even be *enqueued* (no Celery worker/broker running
-    # locally) — not just if the GitHub API call inside the task later fails.
-    try:
-        from .tasks import sync_milestone_github_task
-        sync_milestone_github_task.delay(milestone.id)
-        sync_message = "GitHub sync started."
-    except Exception as exc:
-        milestone.github_sync_status = 'failed'
-        milestone.github_sync_error = f"Could not queue sync task: {exc}"
-        milestone.save(update_fields=['github_sync_status', 'github_sync_error'])
-        import logging
-        logging.getLogger(__name__).warning("Could not enqueue GitHub sync for milestone %s: %s", milestone.id, exc)
-        sync_message = "GitHub sync could not be started (see admin GitHub Sync Status to retry)."
-
     from notifications.utils import notify
     recipient = problem.assigned_developer
     if recipient:
         notify(
             recipient,
-            f"✅ Your milestone '{milestone.title}' on '{problem.title}' was confirmed.",
+            f"Your milestone '{milestone.title}' on '{problem.title}' was confirmed.",
             subject=f"AfriSolve Hub: Milestone confirmed on '{problem.title}'",
         )
 
-    # Item 4: attempt the proportional escrow release for this milestone.
-    # Independent of the GitHub sync outcome above — code sync and money
-    # movement are unrelated failure domains.
-    release_message = ""
-    escrow = getattr(problem, 'escrow', None)
-    if escrow:
-        from .escrow_engine import release_milestone
-        released, release_msg = release_milestone(milestone)
-        release_message = f" {release_msg}"
+    release_message = _attempt_escrow_release(problem, milestone)
 
-    django_messages.success(request, f"Milestone '{milestone.title}' confirmed. {sync_message}{release_message}")
+    django_messages.success(request, f"Milestone '{milestone.title}' confirmed.{release_message}")
     return redirect('problems:milestones', pk=pk)
+
+
+@login_required
+@require_POST
+def milestone_propose_view(request, pk):
+    """Developer/team-lead self-service: propose a NEW milestone (title +
+    suggested % weight) and submit it in one step, since they're the one
+    reporting the completed work. Still fully payment-gated — it lands in
+    'submitted' status just like an admin-defined milestone, and the poster
+    or an admin must confirm it before any escrow funds release. This is
+    what lets a developer keep advancing their own progress without an
+    admin having to pre-define every checkpoint."""
+    import decimal
+    from django.db.models import Sum
+    from django.utils import timezone as _tz
+
+    problem = get_object_or_404(Problem, pk=pk)
+
+    team = get_problem_team(problem)
+    is_authorized_dev = (request.user == problem.assigned_developer) or (team and team.leader == request.user)
+    if not is_authorized_dev and not request.user.is_staff:
+        django_messages.error(request, "Only the assigned developer/team lead can propose a milestone.")
+        return redirect('problems:milestones', pk=pk)
+
+    title = request.POST.get('title', '').strip()
+    weight_raw = request.POST.get('percentage_weight', '').strip()
+    try:
+        weight = decimal.Decimal(weight_raw)
+    except Exception:
+        weight = None
+
+    if not title or weight is None or weight <= 0:
+        django_messages.error(request, "Enter a title and a positive percentage weight.")
+        return redirect('problems:milestones', pk=pk)
+
+    existing_total = problem.milestones.exclude(status='rejected').aggregate(
+        total=Sum('percentage_weight')
+    )['total'] or decimal.Decimal('0')
+    if existing_total + weight > decimal.Decimal('100'):
+        remaining = decimal.Decimal('100') - existing_total
+        django_messages.error(
+            request,
+            f"Milestone weights can't exceed 100% total (already at {existing_total}%). "
+            f"You have {remaining}% remaining to allocate.",
+        )
+        return redirect('problems:milestones', pk=pk)
+
+    repo_url = request.POST.get('github_repo_url', '').strip() or problem.github_repo_url
+    if not repo_url:
+        django_messages.error(request, "A GitHub repository URL is required.")
+        return redirect('problems:milestones', pk=pk)
+
+    problem.github_repo_url = repo_url
+    try:
+        problem.full_clean(validate_unique=False)
+    except _DjangoValidationError:
+        django_messages.error(request, "Enter a valid GitHub repository URL, e.g. https://github.com/owner/repo")
+        return redirect('problems:milestones', pk=pk)
+    problem.save(update_fields=['github_repo_url'])
+
+    order = problem.milestones.count()
+    milestone = Milestone.objects.create(
+        problem=problem, title=title, percentage_weight=weight, order=order,
+        proposed_by=request.user, status='submitted', submitted_at=_tz.now(),
+        note=request.POST.get('note', ''),
+        attachment=request.FILES.get('attachment'),
+    )
+
+    sync_message = _enqueue_github_sync(milestone)
+
+    from notifications.utils import notify
+    notify(
+        problem.poster,
+        f"{request.user.username} proposed a new milestone '{title}' ({weight}% of the project) "
+        f"on '{problem.title}' and submitted it for your review.",
+        subject=f"AfriSolve Hub: New milestone proposed on '{problem.title}'",
+    )
+    from users.models import CustomUser
+    admin_message = (
+        f"{request.user.username} proposed and submitted a new milestone '{title}' "
+        f"({weight}% of the project) on '{problem.title}'. GitHub repo: {repo_url}."
+    )
+    if milestone.note:
+        admin_message += f" Note: {milestone.note}"
+    for admin in CustomUser.objects.filter(role='admin'):
+        notify(
+            admin,
+            admin_message,
+            subject=f"AfriSolve Hub: Milestone proposed for review — '{problem.title}'",
+        )
+
+    django_messages.success(
+        request,
+        f"Milestone '{title}' proposed at {weight}% and submitted for review. {sync_message}",
+    )
+    return redirect('problems:milestones', pk=pk)
+
+
+@login_required
+@require_POST
+def milestone_reject_view(request, pk):
+    """Poster or admin declines a submitted milestone without paying it —
+    needed now that developers can propose their own weights, so a poster
+    who disagrees with a suggested percentage has a real way to say no
+    instead of leaving it stuck in 'submitted' forever. Rejected milestones
+    free up their weight budget for a corrected re-proposal."""
+    problem = get_object_or_404(Problem, pk=pk)
+    milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
+
+    if request.user != problem.poster and not request.user.is_staff and request.user.role != 'admin':
+        django_messages.error(request, "Only the project poster or an admin can reject a milestone.")
+        return redirect('problems:milestones', pk=pk)
+
+    if milestone.status != 'submitted':
+        django_messages.error(request, "Only a submitted milestone can be rejected.")
+        return redirect('problems:milestones', pk=pk)
+
+    reason = request.POST.get('reason', '').strip()
+    milestone.status = 'rejected'
+    milestone.rejection_reason = reason
+    milestone.save(update_fields=['status', 'rejection_reason'])
+
+    from notifications.utils import notify
+    proposer = milestone.proposed_by or problem.assigned_developer
+    if proposer:
+        message = f"Your milestone '{milestone.title}' on '{problem.title}' was not approved."
+        if reason:
+            message += f" Reason: {reason}"
+        notify(
+            proposer,
+            message,
+            subject=f"AfriSolve Hub: Milestone declined on '{problem.title}'",
+        )
+
+    django_messages.success(request, f"Milestone '{milestone.title}' rejected.")
+    return redirect('problems:milestones', pk=pk)
+
+
+# ──────────────────────────────────────────────
+# Poster self-service pages — consolidated cross-project views so a poster
+# doesn't have to open each project's chat/milestones page individually to
+# find what needs their attention.
+# ──────────────────────────────────────────────
+
+@login_required
+def poster_funding_list_view(request):
+    """All of a poster's escrow agreements in one place, each with whatever
+    action is actually available right now (accept terms, digitally agree,
+    fund, top up) — the same state machine as the project chat page, just
+    across every project instead of one at a time."""
+    user = request.user
+    if user.role != 'poster' and not user.is_staff:
+        django_messages.error(request, "This page is for problem posters.")
+        return redirect('dashboard')
+
+    escrows = Escrow.objects.filter(
+        problem__poster=user
+    ).exclude(status='cancelled').select_related('problem').order_by('-created_at')
+
+    return render(request, 'problems/poster_funding_list.html', {
+        'escrows': escrows,
+        'paystack_public_key': settings.PAYSTACK_PUBLIC_KEY,
+    })
+
+
+@login_required
+def poster_pending_milestones_view(request):
+    """Every milestone across all of a poster's projects that's actually
+    waiting on them right now: submitted for review, stuck awaiting a
+    top-up, or a payout that failed and can be retried."""
+    user = request.user
+    if user.role != 'poster' and not user.is_staff:
+        django_messages.error(request, "This page is for problem posters.")
+        return redirect('dashboard')
+
+    milestones = Milestone.objects.filter(
+        problem__poster=user,
+        status__in=['submitted', 'awaiting_topup', 'transfer_failed'],
+    ).select_related('problem').order_by('problem__title', 'order')
+
+    return render(request, 'problems/poster_pending_milestones.html', {
+        'milestones': milestones,
+    })
+
+
+@login_required
+def poster_pending_proposals_view(request):
+    """Every pending application across all of a poster's open problems, in
+    one place. View-only: per FR-18, only administrators may approve or
+    reject an application — this page exists so a poster can see who has
+    applied without digging through each problem individually, not to
+    bypass that admin-review step."""
+    user = request.user
+    if user.role != 'poster' and not user.is_staff:
+        django_messages.error(request, "This page is for problem posters.")
+        return redirect('dashboard')
+
+    applications = Application.objects.filter(
+        problem__poster=user, status='pending'
+    ).select_related('problem', 'developer', 'team').order_by('-created_at')
+
+    return render(request, 'problems/poster_pending_proposals.html', {
+        'applications': applications,
+    })
+
+
+@login_required
+def payment_history_view(request):
+    """Escrow transaction ledger + agreement PDF links, scoped to whatever
+    the viewing role should actually see: admins see every transaction,
+    posters see the ones on their own projects (money they've paid out),
+    developers see the ones on projects assigned to them (money they've
+    earned)."""
+    from django.core.paginator import Paginator
+
+    user = request.user
+    is_admin_viewer = user.is_staff or user.role == 'admin'
+
+    transactions = EscrowTransaction.objects.select_related(
+        'escrow', 'escrow__problem', 'milestone'
+    ).filter(status='success').order_by('-created_at')
+
+    if is_admin_viewer:
+        escrows = Escrow.objects.exclude(status='cancelled')
+    elif user.role == 'developer':
+        transactions = transactions.filter(escrow__problem__assigned_developer=user)
+        escrows = Escrow.objects.filter(problem__assigned_developer=user).exclude(status='cancelled')
+    else:
+        transactions = transactions.filter(escrow__problem__poster=user)
+        escrows = Escrow.objects.filter(problem__poster=user).exclude(status='cancelled')
+
+    escrows = escrows.select_related('problem').order_by('-created_at')
+
+    paginator = Paginator(transactions, 25)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(request, 'problems/payment_history.html', {
+        'page_obj': page_obj,
+        'escrows': escrows,
+        'is_admin_viewer': is_admin_viewer,
+    })

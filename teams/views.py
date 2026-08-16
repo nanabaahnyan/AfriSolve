@@ -32,6 +32,8 @@ def send_team_invite_email(invitation, accept_url, decline_url):
     reasoning as send_verification_email in users/views.py. Still creates the
     in-app Notification directly here so the dashboard's Pending Invitations
     list keeps working."""
+    from email.utils import parseaddr
+
     from django.conf import settings
     from django.core.mail import EmailMultiAlternatives
     from django.template.loader import render_to_string
@@ -40,6 +42,7 @@ def send_team_invite_email(invitation, accept_url, decline_url):
     member = invitation.invitee
     leader = invitation.invited_by
     team = invitation.team
+    contact_email = parseaddr(settings.DEFAULT_FROM_EMAIL)[1]
 
     Notification.objects.create(
         user=member,
@@ -51,7 +54,8 @@ def send_team_invite_email(invitation, accept_url, decline_url):
 
     plain_message = (
         f"{leader.username} invited you to join the team '{team.name}' on AfriSolve Hub.\n\n"
-        f"Accept: {accept_url}\nDecline: {decline_url}\n\nThis invitation expires in 7 days."
+        f"Accept: {accept_url}\nDecline: {decline_url}\n\nThis invitation expires in 7 days.\n\n"
+        f"---\nQuestions or concerns? Reach us at {contact_email}."
     )
     html_message = render_to_string("emails/team_invite.html", {
         "invitee_username": member.username,
@@ -59,6 +63,7 @@ def send_team_invite_email(invitation, accept_url, decline_url):
         "team_name": team.name,
         "accept_url": accept_url,
         "decline_url": decline_url,
+        "contact_email": contact_email,
     })
 
     email = EmailMultiAlternatives(
@@ -137,14 +142,14 @@ def accept_invite(invitation, request_user=None):
     team = invitation.team
     TeamMembership.objects.get_or_create(team=team, developer=invitee, defaults={'role': 'Member'})
 
-    notify(user=team.leader, message=f"✅ {invitee.username} accepted your invitation to join '{team.name}'.")
+    notify(user=team.leader, message=f"{invitee.username} accepted your invitation to join '{team.name}'.")
 
     if team.status == 'forming' and team.accepted_invite_count() >= 1:
         team.status = 'active'
         team.save()
-        notify(user=team.leader, message=f"🎉 Team '{team.name}' is now active!")
+        notify(user=team.leader, message=f"Team '{team.name}' is now active!")
         for m in team.memberships.exclude(developer=team.leader):
-            notify(user=m.developer, message=f"🎉 Team '{team.name}' is now active! Welcome aboard.")
+            notify(user=m.developer, message=f"Team '{team.name}' is now active! Welcome aboard.")
 
     return True, None
 
@@ -155,7 +160,7 @@ def decline_invite(invitation):
     invitation.save()
     notify(
         user=invitation.team.leader,
-        message=f"❌ {invitation.invitee.username} declined your invitation to join '{invitation.team.name}'.",
+        message=f"{invitation.invitee.username} declined your invitation to join '{invitation.team.name}'.",
     )
     _maybe_mark_team_failed(invitation.team)
 

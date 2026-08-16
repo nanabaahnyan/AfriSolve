@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Problem, Application, ProgressUpdate, Message, Escrow, EscrowTransaction, Milestone
+from .models import Problem, Application, Message, Escrow, EscrowTransaction, Milestone
 
 @admin.register(Problem)
 class ProblemAdmin(admin.ModelAdmin):
@@ -11,12 +11,6 @@ class ProblemAdmin(admin.ModelAdmin):
 class ApplicationAdmin(admin.ModelAdmin):
     list_display = ('id', 'problem', 'developer', 'status', 'created_at')
     list_filter = ('status',)
-    search_fields = ('problem__title', 'developer__username')
-
-@admin.register(ProgressUpdate)
-class ProgressUpdateAdmin(admin.ModelAdmin):
-    list_display = ('id', 'problem', 'developer', 'percentage', 'created_at')
-    list_filter = ('percentage',)
     search_fields = ('problem__title', 'developer__username')
 
 @admin.register(Message)
