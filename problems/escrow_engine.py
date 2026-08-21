@@ -6,6 +6,7 @@ to the nearest pesewa and never exceed what's actually funded.
 
 import decimal
 
+from django.db.models import Sum
 from django.utils import timezone
 
 from .models import Escrow, EscrowTransaction, Message, Milestone
@@ -124,12 +125,17 @@ def release_milestone(milestone):
     milestone.status = 'confirmed'
     milestone.save(update_fields=['status'])
 
-    # 0%-weight checkpoints (like the auto-created kickoff milestone) never
-    # count toward "is the paid work actually done" — only real, weighted
-    # milestones can complete the project. Rejected milestones are also
-    # excluded — they'll never become confirmed, so they must not block
-    # completion forever.
-    all_confirmed = not problem.milestones.exclude(status__in=['confirmed', 'rejected']).exclude(percentage_weight=0).exists()
+    # Milestones are proposed piecemeal by the developer (not pre-defined to
+    # total 100% upfront), so "no non-terminal milestones remain" does NOT
+    # mean the project is done — it can just mean only 25% of the work has
+    # been proposed as milestones *so far*, all of which happen to be
+    # confirmed. The only correct completion signal is the confirmed
+    # weight actually reaching 100%, mirroring Problem.current_progress's
+    # own definition of progress (single source of truth for "done").
+    confirmed_weight = problem.milestones.filter(status='confirmed').aggregate(
+        total=Sum('percentage_weight')
+    )['total'] or decimal.Decimal('0')
+    all_confirmed = confirmed_weight >= decimal.Decimal('100')
     if all_confirmed or escrow.amount_released >= _round(escrow.agreed_cost):
         escrow.status = 'completed'
         escrow.completed_at = timezone.now()

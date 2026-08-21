@@ -201,7 +201,11 @@ def privacy_view(request):
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
-        
+
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    next_url = request.POST.get("next") or request.GET.get("next", "")
+
     if request.method == "POST":
         form = LoginForm(request.POST)
         if form.is_valid():
@@ -211,13 +215,21 @@ def login_view(request):
             if user is not None:
                 auth.login(request, user)
                 messages.success(request, f"Welcome back, {user.username}!")
+                # Honor `next` (e.g. the login_required redirect from an
+                # emailed verification link) so logging in doesn't strand
+                # the user on the dashboard instead of finishing what they
+                # clicked through for.
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+                ):
+                    return redirect(next_url)
                 return redirect("dashboard")
             else:
                 messages.error(request, "Invalid username or password.")
     else:
         form = LoginForm()
-        
-    return render(request, "login.html", {"form": form})
+
+    return render(request, "login.html", {"form": form, "next": next_url})
 
 def register_view(request):
     if request.user.is_authenticated:

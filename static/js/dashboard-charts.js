@@ -29,6 +29,7 @@
     Chart.defaults.color = palette().text;
 
     let charts = {};
+    let hasRenderedOnce = false;
 
     function destroyAll() {
         Object.values(charts).forEach(c => c && c.destroy());
@@ -57,6 +58,7 @@
     function renderCharts(data) {
         const p = palette();
         destroyAll();
+        hasRenderedOnce = true;
 
         // Summary cards first, unconditionally — a problem building any one
         // chart below must never leave these stuck on their "—" placeholder.
@@ -190,7 +192,15 @@
         };
     }
 
+    let fetchInFlight = false;
+
     function fetchAndRender(range) {
+        // A background auto-refresh tick landing while a previous fetch is
+        // still in flight (e.g. a slow connection) would otherwise race two
+        // renderCharts() calls against each other — skip this tick and let
+        // the next interval pick it up instead of stacking requests.
+        if (fetchInFlight) return;
+        fetchInFlight = true;
         fetch(`/problems/admin/analytics/?range=${encodeURIComponent(range)}`, { credentials: 'same-origin' })
             .then(res => {
                 if (!res.ok) throw new Error(`Analytics endpoint returned ${res.status}`);
@@ -199,13 +209,22 @@
             .then(renderCharts)
             .catch(err => {
                 console.error('Analytics fetch failed', err);
-                root.querySelectorAll('canvas').forEach(c => {
-                    const msg = document.createElement('p');
-                    msg.style.cssText = 'color:var(--text-muted);font-size:0.85rem;text-align:center;padding-top:2rem;';
-                    msg.textContent = 'Could not load chart data.';
-                    c.replaceWith(msg);
-                });
-            });
+                // Only replace the canvases with an error message on the very
+                // first load, when there's nothing on screen yet. A failed
+                // background auto-refresh tick must never blank out charts
+                // that are already showing good data — just log it and let
+                // the next interval retry; the admin keeps seeing the last
+                // successfully loaded numbers instead of a jarring error.
+                if (!hasRenderedOnce) {
+                    root.querySelectorAll('canvas').forEach(c => {
+                        const msg = document.createElement('p');
+                        msg.style.cssText = 'color:var(--text-muted);font-size:0.85rem;text-align:center;padding-top:2rem;';
+                        msg.textContent = 'Could not load chart data.';
+                        c.replaceWith(msg);
+                    });
+                }
+            })
+            .finally(() => { fetchInFlight = false; });
     }
 
     const rangeSelect = document.getElementById('analytics-range');
@@ -214,4 +233,14 @@
     }
 
     fetchAndRender(rangeSelect ? rangeSelect.value : '30d');
+
+    // Auto-refresh (item 7 follow-up): re-fetch on the currently selected
+    // range every 30s so the dashboard reflects new signups/escrow activity/
+    // completions without the admin having to reload the page. Skipped while
+    // the tab isn't visible so an admin who left the dashboard open in a
+    // background tab overnight doesn't generate hours of pointless polling.
+    setInterval(() => {
+        if (document.hidden) return;
+        fetchAndRender(rangeSelect ? rangeSelect.value : '30d');
+    }, 30000);
 })();

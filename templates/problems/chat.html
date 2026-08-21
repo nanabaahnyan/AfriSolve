@@ -278,6 +278,7 @@
           </div>
           {% elif msg.sender == request.user %}
           <div class="msg-bubble msg-mine" data-msg-id="{{ msg.id }}" style="align-self:flex-end;">
+            <div class="meta-row">{{ msg.sender.username }} {% include "partials/verified_badge.html" with badge_user=msg.sender %}</div>
             {% if msg.content %}<p style="white-space:pre-wrap;margin:0;">{{ msg.content }}</p>{% endif %}
             {% if msg.attachment %}<a href="{{ msg.attachment.url }}" target="_blank" style="color:#fff;text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;" aria-hidden="true"></i> {{ msg.attachment.name|cut:"chat_attachments/" }}</a>{% endif %}
             <span class="msg-time">{{ msg.created_at|time:"H:i" }}</span>
@@ -432,7 +433,16 @@ function reloadWhenPaystackClosed() {
 function appendMessageBubble(msg) {
   const container = document.getElementById('chat-messages');
   const end = document.getElementById('chat-end');
-  const isMine = msg.sender_id === {{ request.user.id|default:0 }};
+  // Two different shapes feed this function: the WebSocket push (signals.py)
+  // sends flat sender_id/sender_username/attachment_url; the REST polling
+  // fallback (MessageSerializer, used when the socket can't connect) sends
+  // sender/sender_details.username/attachment instead. Normalize both here
+  // rather than assuming the WebSocket's shape, which silently broke names
+  // and attachment links whenever the polling fallback was actually active.
+  const senderId = msg.sender_id ?? msg.sender;
+  const senderUsername = msg.sender_username ?? (msg.sender_details && msg.sender_details.username);
+  const attachmentUrl = msg.attachment_url ?? msg.attachment;
+  const isMine = senderId === {{ request.user.id|default:0 }};
   const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const wrapper = document.createElement('div');
@@ -448,9 +458,11 @@ function appendMessageBubble(msg) {
   } else {
     wrapper.className = 'msg-bubble ' + (isMine ? 'msg-mine' : 'msg-theirs');
     wrapper.style.alignSelf = isMine ? 'flex-end' : 'flex-start';
-    let inner = isMine ? '' : `<div class="meta-row">${escapeHtml(msg.sender_username)}</div>`;
+    // Every message shows its sender's name — not just the other party's —
+    // for consistency across the whole chat, including your own bubbles.
+    let inner = `<div class="meta-row">${escapeHtml(senderUsername || '')}</div>`;
     if (msg.content) inner += `<p style="white-space:pre-wrap;margin:0;">${escapeHtml(msg.content)}</p>`;
-    if (msg.attachment_url) inner += `<a href="${msg.attachment_url}" target="_blank" style="color:${isMine ? '#fff' : 'var(--accent)'};text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;"></i> Attachment</a>`;
+    if (attachmentUrl) inner += `<a href="${attachmentUrl}" target="_blank" style="color:${isMine ? '#fff' : 'var(--accent)'};text-decoration:underline;font-size:0.85rem;display:inline-flex;align-items:center;gap:0.25rem;"><i data-lucide="paperclip" style="width:12px;height:12px;"></i> Attachment</a>`;
     inner += `<span class="msg-time">${time}</span>`;
     wrapper.innerHTML = inner;
   }
