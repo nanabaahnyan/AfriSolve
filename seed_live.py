@@ -1,6 +1,6 @@
 """
-LIVE-mode reseed of AfriSolve Hub, run after switching PAYSTACK_TEST_SECRET_KEY/
-PAYSTACK_TEST_PUBLIC_KEY in .env to real sk_live_/pk_live_ keys.
+LIVE-mode reseed of AfriSolve Hub, run after switching PAYSTACK_LIVE_SECRET_KEY/
+PAYSTACK_LIVE_PUBLIC_KEY in .env to real sk_live_/pk_live_ keys.
 
 Unlike seed_full_system.py (the earlier test-mode seed), this script does NOT
 fabricate any escrow deposit or milestone-release/payout — under live keys

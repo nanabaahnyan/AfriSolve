@@ -26,6 +26,7 @@ def send_verification_email(user, request):
     helper — notify() skips email when the user has email_notifications=False,
     but verification is not an optional notification the user can opt out of
     and still expect to verify."""
+    import logging
     from email.utils import parseaddr
 
     from django.conf import settings
@@ -33,6 +34,8 @@ def send_verification_email(user, request):
     from django.template.loader import render_to_string
     from AfriSolve.signing_utils import make_token
     from notifications.models import Notification
+
+    logger = logging.getLogger(__name__)
 
     token = make_token({'user_id': user.id}, salt=EMAIL_VERIFY_SALT)
     verify_url = request.build_absolute_uri(f"/users/verify-email/{token}/")
@@ -61,7 +64,14 @@ def send_verification_email(user, request):
         to=[user.email],
     )
     email.attach_alternative(html_message, "text/html")
-    email.send(fail_silently=True)
+    try:
+        email.send(fail_silently=False)
+    except Exception:
+        # Registration must still succeed even if the mail server is down —
+        # but the failure has to be visible somewhere, not swallowed like
+        # fail_silently=True used to do (that's what made a dead SMTP
+        # connection indistinguishable from a successfully sent email).
+        logger.exception("Failed to send verification email to %s (user_id=%s)", user.email, user.id)
 
 class RegisterView(generics.CreateAPIView):
     """Item 6: no identity verification blocks registration anymore — the

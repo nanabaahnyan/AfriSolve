@@ -217,11 +217,12 @@ else:
     EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="AfriSolve Hub <no-reply@afrisolve.hub>")
 
-# Paystack (4.2), test-mode keys. A `sk_test_mock_*` secret key drives the
-# built-in mock verification/transfer flow used when no real key is set
-# (see problems/paystack.py).
-PAYSTACK_SECRET_KEY = env("PAYSTACK_TEST_SECRET_KEY", default="sk_test_mock_afrisolve_secret_key_9999")
-PAYSTACK_PUBLIC_KEY = env("PAYSTACK_TEST_PUBLIC_KEY", default="pk_test_afrisolve_mock_public_key_8888")
+# Paystack (4.2). A `sk_test_mock_*` secret key drives the built-in mock
+# verification/transfer flow used when no real key is set (see
+# problems/paystack.py); PAYSTACK_LIVE_* in .env currently holds real live
+# keys, so real money moves through these when set.
+PAYSTACK_SECRET_KEY = env("PAYSTACK_LIVE_SECRET_KEY", default="sk_test_mock_afrisolve_secret_key_9999")
+PAYSTACK_PUBLIC_KEY = env("PAYSTACK_LIVE_PUBLIC_KEY", default="pk_test_afrisolve_mock_public_key_8888")
 PAYSTACK_WEBHOOK_SECRET = env("PAYSTACK_WEBHOOK_SECRET", default=PAYSTACK_SECRET_KEY)
 
 # Escrow management fee deducted from each release (FR-28), 2-5% per SRS.
