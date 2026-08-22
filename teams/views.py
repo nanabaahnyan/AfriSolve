@@ -28,12 +28,15 @@ def _invite_urls(request, invitation):
 
 # Branded HTML invite (not the generic notify() helper, which is plain-text only); still creates the in-app Notification directly.
 def send_team_invite_email(invitation, accept_url, decline_url):
+    import logging
     from email.utils import parseaddr
 
     from django.conf import settings
     from django.core.mail import EmailMultiAlternatives
     from django.template.loader import render_to_string
     from notifications.models import Notification
+
+    logger = logging.getLogger(__name__)
 
     member = invitation.invitee
     leader = invitation.invited_by
@@ -69,7 +72,11 @@ def send_team_invite_email(invitation, accept_url, decline_url):
         to=[member.email],
     )
     email.attach_alternative(html_message, "text/html")
-    email.send(fail_silently=True)
+    try:
+        email.send(fail_silently=False)
+    except Exception:
+        # Log rather than fail_silently, so team creation still succeeds but a dead mail server is visible.
+        logger.exception("Failed to send team invite email to %s (invitation_id=%s)", member.email, invitation.id)
 
 
 # Shared by DRF/SSR creation paths; item 2: requires >=1 invitee, team starts 'forming' until first invite is accepted.

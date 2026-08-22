@@ -1,3 +1,4 @@
+import logging
 from email.utils import parseaddr
 
 from django.conf import settings
@@ -5,6 +6,8 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
 from .models import Notification
+
+logger = logging.getLogger(__name__)
 
 
 # Creates an in-app notification and mirrors it by email unless send_email=False (used for high-frequency events like chat messages, to avoid spamming).
@@ -40,4 +43,8 @@ def notify(user, message, subject="AfriSolve Hub Notification", send_email=True)
             to=[user.email],
         )
         email.attach_alternative(html_message, "text/html")
-        email.send(fail_silently=True)
+        try:
+            email.send(fail_silently=False)
+        except Exception:
+            # Log rather than fail_silently, so the in-app notification still lands but a dead mail server is visible.
+            logger.exception("Failed to send notification email to %s", user.email)

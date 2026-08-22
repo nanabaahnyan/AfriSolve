@@ -58,8 +58,16 @@ class ApplicationCreateView(generics.CreateAPIView):
                 raise Exception("Please verify your email address before applying for problems.")
 
             team = serializer.validated_data.get('team')
-            if team and (team.leader != self.request.user or team.status != 'active'):
-                raise Exception("You can only apply on behalf of an active team you lead.")
+            if team:
+                if team.leader != self.request.user or team.status != 'active':
+                    raise Exception("You can only apply on behalf of an active team you lead.")
+                # A team must finish its current assignment first — independent of solo work its members do on the side.
+                if Application.objects.filter(team=team, status='approved').exclude(problem__status='completed').exists():
+                    raise Exception(f"Team '{team.name}' already has an active project — it must be completed before taking on another.")
+            else:
+                # A solo developer must finish their own active solo assignment first; team and solo work are tracked independently.
+                if Application.objects.filter(developer=self.request.user, team__isnull=True, status='approved').exclude(problem__status='completed').exists():
+                    raise Exception("You already have an active solo project — finish it before applying to another.")
 
             application = serializer.save(developer=self.request.user)
 
