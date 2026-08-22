@@ -30,22 +30,18 @@ CATEGORY_CHOICES = [
 ]
 
 
+# Admin-only create/update form — lets an admin post a problem on behalf of a user, or edit an existing one.
 class ProblemAdminForm(forms.ModelForm):
-    """Admin-only create/update for Problems (item 1) — lets an admin post a
-    problem on behalf of a user, or edit an existing one."""
 
     class Meta:
         model = Problem
         fields = [
             'title', 'category', 'description', 'location', 'business_impact',
-            'budget', 'status', 'poster', 'assigned_developer',
+            'budget', 'status', 'poster', 'assigned_developer', 'image',
         ]
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-control'}),
-            # Free text with suggestions (not a restricted ChoiceField) — a
-            # poster may have entered a custom category via "Other" on the
-            # post-problem form, and a ChoiceField would reject that value
-            # outright when an admin re-saves the problem unchanged.
+            # Free text with suggestions, not a ChoiceField — must accept a poster's custom "Other" category value.
             'category': forms.TextInput(attrs={'class': 'form-control', 'list': 'category-suggestions'}),
             'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 5}),
             'location': forms.TextInput(attrs={'class': 'form-control'}),
@@ -54,6 +50,7 @@ class ProblemAdminForm(forms.ModelForm):
             'status': forms.Select(attrs={'class': 'form-control'}),
             'poster': forms.Select(attrs={'class': 'form-control'}),
             'assigned_developer': forms.Select(attrs={'class': 'form-control'}),
+            'image': forms.FileInput(attrs={'class': 'form-control'}),
         }
 
     def __init__(self, *args, **kwargs):

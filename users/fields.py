@@ -15,18 +15,8 @@ def _get_fernet():
     return Fernet(key)
 
 
+# CharField that encrypts at rest (Fernet); unused since Ghana Card removal, kept only so old migrations (0002, 0007) stay importable.
 class EncryptedCharField(models.CharField):
-    """A CharField that transparently encrypts its value at rest (Fernet/AES).
-
-    No longer used by any current model (Ghana Card fields were removed in
-    item 6) — kept only because historical migrations
-    (users/migrations/0002, 0007) still import this class. Django's
-    migration loader needs every field class ever referenced in migration
-    history to remain importable; deleting this file breaks
-    `makemigrations`/`migrate` for anyone replaying history from scratch.
-    Safe to remove for real once migrations are squashed.
-    """
-
     def get_prep_value(self, value):
         value = super().get_prep_value(value)
         if value is None or value == '':

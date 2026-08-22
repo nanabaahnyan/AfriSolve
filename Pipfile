@@ -4,14 +4,12 @@ verify_ssl = true
 name = "pypi"
 
 [packages]
-django = "*"
 djangorestframework = "*"
 djangorestframework-simplejwt = "*"
 django-cors-headers = "*"
 psycopg-binary = "*"
 psycopg2-binary = "*"
 pillow = "*"
-cryptography = "*"
 channels = "*"
 daphne = "*"
 channels-redis = "*"
@@ -23,6 +21,8 @@ celery = "*"
 redis = "*"
 cloudinary = "*"
 django-cloudinary-storage = "*"
+django = "==6.0.8"
+cryptography = "==50.0.0"
 
 [dev-packages]
 

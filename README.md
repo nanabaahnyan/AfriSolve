@@ -61,3 +61,7 @@ Needed for the GitHub milestone-sync task and the team-invite-expiry sweep. Requ
 pipenv run celery -A AfriSolve worker -l info
 pipenv run celery -A AfriSolve beat -l info
 ```
+
+### 7. Run tests
+1. Run all test - pipenv run python manage.py test
+2. Individual test run - eg., pipenv run python manage.py test problems.tests_security

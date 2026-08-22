@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .env
 media/
+documents/
 
 # Contains plaintext credentials — never commit
 users.docx

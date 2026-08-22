@@ -21,9 +21,8 @@ def _mock_transfer_result(*args, **kwargs):
     return {'status': True, 'transfer_code': f'mock_transfer_{next(_mock_transfer_counter)}'}
 
 
+# Item 4: 70%/100% funding paths, release-math accuracy, and the never-release-more-than-funded top-up gate.
 class EscrowMilestoneReleaseTestCase(TestCase):
-    """Item 4: 70%/100% funding paths, release-math accuracy, and the
-    never-release-more-than-funded top-up gate."""
 
     def setUp(self):
         self.poster = User.objects.create_user(username='esc_poster', password='pass123!', role='poster')
@@ -35,9 +34,7 @@ class EscrowMilestoneReleaseTestCase(TestCase):
             title='Escrow Milestone Project', category='Other', description='d',
             poster=self.poster, assigned_developer=self.developer, status='assigned',
         )
-        # release_milestone() calls out to Paystack's real Transfer API otherwise
-        # (our test users have no paystack_recipient_code on file, so a live
-        # call would just fail) — tests shouldn't depend on live network calls.
+        # release_milestone() would otherwise call Paystack's real Transfer API and fail (no paystack_recipient_code on file) — mock it instead.
         transfer_patcher = patch(
             'problems.escrow_engine.transfer_funds',
             side_effect=_mock_transfer_result,
@@ -130,10 +127,8 @@ class EscrowMilestoneReleaseTestCase(TestCase):
         self.assertIn('no escrow', msg.lower())
 
 
+# End-to-end via the real API/SSR endpoints: propose -> both agree -> poster funds (mock Paystack) -> milestone confirm releases funds.
 class EscrowApiFlowTestCase(TestCase):
-    """End-to-end: propose -> both parties agree -> poster funds (mock
-    Paystack) -> milestone confirm releases funds — via the real API/SSR
-    endpoints, not just the engine functions directly."""
 
     def setUp(self):
         self.admin = User.objects.create_user(username='esc_admin', password='pass123!', role='admin', is_staff=True)
@@ -208,9 +203,8 @@ class EscrowAutoReleaseCommandTestCase(TestCase):
         self.mock_transfer_funds = transfer_patcher.start()
         self.addCleanup(transfer_patcher.stop)
 
+    # check_escrows auto-releases a funded escrow's remaining balance once its 7-day review window has expired.
     def test_auto_release_management_command(self):
-        """The check_escrows command auto-releases a funded escrow's
-        remaining balance once its 7-day review window has expired."""
         escrow = Escrow.objects.create(
             problem=self.problem, agreed_cost=decimal.Decimal('2000.00'),
             funding_percent_choice=100, proposed_by=self.poster, status='funded',
@@ -276,10 +270,8 @@ class MilestoneGitHubSyncTestCase(TestCase):
         self.assertEqual(self.milestone.status, 'submitted')
         self.assertEqual(self.problem.github_repo_url, 'https://github.com/nanabaahnyan/AfriSolve')
 
+    # GitHub sync triggers at submit time, not confirm time — submitting must still succeed even if the sync can't be enqueued.
     def test_submit_succeeds_even_if_github_sync_fails(self):
-        """GitHub sync is triggered at submit time now (the developer's own
-        progress update), not at confirm time — submitting must still
-        succeed even if the sync can't be enqueued."""
         c = Client()
         c.login(username='ms_dev', password='pass123!')
         with patch('problems.tasks.sync_milestone_github_task.delay', side_effect=RuntimeError("no broker")):
@@ -312,10 +304,8 @@ class MilestoneGitHubSyncTestCase(TestCase):
             })
         mock_delay.assert_called_once_with(self.milestone.id)
 
+    # A 0%-weight milestone (e.g. auto-created kickoff) carries no payment, so it confirms automatically on submission.
     def test_zero_weight_milestone_auto_confirms_on_submit(self):
-        """A 0%-weight milestone (e.g. the auto-created kickoff checkpoint)
-        carries no payment, so it's confirmed automatically on submission —
-        no poster/admin review step needed."""
         kickoff = Milestone.objects.create(
             problem=self.problem, title='Kickoff', percentage_weight=decimal.Decimal('0.00'), order=0,
         )

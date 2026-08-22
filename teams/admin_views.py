@@ -1,14 +1,4 @@
-"""Admin dashboard CRUD for Teams — a custom-designed page matching the
-Manage Users/Manage Problems pattern, rather than sending admins to
-Django's built-in /admin/ (that was only ever a placeholder destination).
-
-Teams have no soft-delete concept (unlike Users/Problems) — a team is just
-a leader + invited members; deleting one here is a real delete, which
-cascades to its TeamMembership/TeamInvitation rows only. It never touches
-the CustomUser rows of the leader or members — see user_admin_delete_view
-in users/admin_views.py for the matching cascade when a *leader's account*
-is deleted instead.
-"""
+# Admin dashboard CRUD for Teams. Teams have no soft-delete: deleting one here is real, cascading only to its TeamMembership/TeamInvitation rows, never to member CustomUser rows.
 
 from django.contrib import messages
 from django.db.models import Q

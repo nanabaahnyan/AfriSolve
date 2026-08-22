@@ -1,16 +1,7 @@
-"""Shared chat authorization helpers, used by both the HTTP views and the
-WebSocket consumer (FR-35) — kept separate from views.py to avoid the
-consumer importing the whole DRF view module."""
+# Shared chat authorization helpers (FR-35), kept separate from views.py so the WebSocket consumer avoids importing the whole DRF view module.
 
-
+# Returns the Team assigned to this problem via a team application, or None — checked this way (not membership) since a team member can also take on solo work independently of their team.
 def get_problem_team(problem):
-    """Return the Team this specific problem was assigned to via a team
-    application, or None if it was assigned to an individual — even if that
-    individual also happens to lead/belong to some other active team. A
-    membership-only check (does the assigned developer belong to *any*
-    active team) would wrongly attribute a team member's own solo project
-    to their team, since developers can take on solo work independently of
-    whatever team they're part of."""
     if not problem.assigned_developer:
         return None
     from .models import Application
@@ -20,8 +11,8 @@ def get_problem_team(problem):
     return application.team if application else None
 
 
+# True if user may read/write messages for this problem.
 def is_authorized_for_chat(problem, user):
-    """Return True if user may read/write messages for this problem."""
     if not user or not user.is_authenticated:
         return False
     if user == problem.poster or user.is_staff:
@@ -35,9 +26,8 @@ def is_authorized_for_chat(problem, user):
     return False
 
 
+# Everyone with a standing seat in this problem's chat: poster, assigned developer, and (team project) the rest of the team.
 def get_chat_participants(problem):
-    """Everyone with a standing seat in this problem's chat: the poster, the
-    assigned developer, and (for a team project) the rest of the team."""
     participants = {problem.poster}
     if problem.assigned_developer:
         participants.add(problem.assigned_developer)

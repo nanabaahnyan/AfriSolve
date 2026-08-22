@@ -36,7 +36,7 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body>
-<div id="toast-container" aria-live="polite" style="position:fixed;top:1rem;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:0.6rem;align-items:center;width:min(92vw,420px);pointer-events:none;"></div>
+<div id="toast-container" aria-live="polite" style="position:fixed;top:1rem;right:1rem;z-index:9999;display:flex;flex-direction:column;gap:0.6rem;align-items:flex-end;width:min(92vw,420px);pointer-events:none;"></div>
 {% with url_name=request.resolver_match.url_name %}
 {% if request.user.is_authenticated and url_name != 'home' and url_name != 'login' and url_name != 'register' %}
     <!-- ============================== APP SHELL (logged-in, sidebar) ============================== -->

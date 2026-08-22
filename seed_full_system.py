@@ -1,17 +1,4 @@
-"""
-Full destructive reseed of AfriSolve Hub, requested by the user:
-  - Wipes every user/problem/team/escrow/message/notification.
-  - Creates 1 admin (the user's own real account), 5 posters, 24 developers.
-  - Forms 3 teams from the developers; the rest stay solo.
-  - Runs several projects through the REAL system pipeline: apply -> approve
-    -> escrow propose/agree/fund -> milestone submit/confirm -> GitHub sync
-    -> escrow release -> chat -> notifications/email -> agreement PDF.
-  - Demonstrates the new "must finish current project before starting
-    another" rule (solo and team independently).
-
-Run standalone (NOT against a live runserver, to avoid SQLite lock
-contention): `pipenv run python -u seed_full_system.py`
-"""
+# Full destructive reseed of AfriSolve Hub — wipes all data, creates 1 admin/5 posters/24 developers, runs several projects through the real apply->approve->escrow->milestone->release pipeline. Run standalone: `pipenv run python -u seed_full_system.py`.
 import os
 import sys
 import decimal
@@ -42,9 +29,7 @@ def log(msg):
     print(msg, flush=True)
 
 
-# ──────────────────────────────────────────────
 # Phase 0: wipe everything
-# ──────────────────────────────────────────────
 log("=== Phase 0: wiping existing data ===")
 counts_before = {
     'users': CustomUser.objects.count(),
@@ -53,8 +38,8 @@ counts_before = {
 }
 log(f"Before: {counts_before}")
 
-Problem.objects.all().delete()          # cascades Escrow/Milestone/Message/Application/EscrowTransaction
-Team.objects.all().delete()             # cascades TeamMembership/TeamInvitation
+Problem.objects.all().delete()  # cascades Escrow/Milestone/Message/Application/EscrowTransaction
+Team.objects.all().delete()  # cascades TeamMembership/TeamInvitation
 Notification.objects.all().delete()
 CustomUser.objects.all().delete()
 
@@ -62,9 +47,7 @@ log(f"After wipe: users={CustomUser.objects.count()} problems={Problem.objects.c
     f"teams={Team.objects.count()} notifications={Notification.objects.count()}")
 
 
-# ──────────────────────────────────────────────
 # Phase 1: create users
-# ──────────────────────────────────────────────
 log("\n=== Phase 1: creating users ===")
 
 admin = CustomUser.objects.create_superuser(
@@ -117,10 +100,7 @@ for i, (first, last) in enumerate(DEVELOPER_NAMES, start=1):
 log(f"Created {len(developers)} developers.")
 
 
-# ──────────────────────────────────────────────
-# Phase 2: real Paystack payout setup for developers
-# (real resolve_account_number + create_transfer_recipient calls)
-# ──────────────────────────────────────────────
+# Phase 2: real Paystack payout setup for developers (resolve_account_number + create_transfer_recipient)
 log("\n=== Phase 2: setting up real Paystack payout recipients for developers ===")
 MOBILE_PROVIDERS = [("MTN", "MTN"), ("VOD", "Vodafone"), ("ATL", "AirtelTigo")]
 payout_ok = 0
@@ -147,9 +127,7 @@ for idx, dev in enumerate(developers):
 log(f"Payout details set for {payout_ok} developers ({payout_failed} failed).")
 
 
-# ──────────────────────────────────────────────
 # Phase 3: form 3 teams (real invite -> accept flow)
-# ──────────────────────────────────────────────
 log("\n=== Phase 3: forming teams ===")
 rf = RequestFactory()
 
@@ -181,9 +159,7 @@ solo_developers = [d for d in developers if not TeamMembership.objects.filter(te
 log(f"Solo developers remaining (not in any active team): {len(solo_developers)}")
 
 
-# ──────────────────────────────────────────────
 # Phase 4: post problems
-# ──────────────────────────────────────────────
 log("\n=== Phase 4: posting problems ===")
 
 PROBLEM_TEMPLATES = [
@@ -231,9 +207,7 @@ for i, (title, category, location, description, budget) in enumerate(PROBLEM_TEM
 log(f"Posted {len(problems)} problems.")
 
 
-# ──────────────────────────────────────────────
 # Phase 5: assign the 3 team problems
-# ──────────────────────────────────────────────
 log("\n=== Phase 5: team applications + approvals ===")
 client = Client()
 
@@ -266,9 +240,7 @@ for team, problem in team_problem_map:
         f"problem.status={problem.status}, assigned_developer={problem.assigned_developer}")
 
 
-# ──────────────────────────────────────────────
 # Phase 6: assign 8 solo-developer problems
-# ──────────────────────────────────────────────
 log("\n=== Phase 6: solo developer applications + approvals ===")
 solo_pool = list(solo_developers)
 random.Random(42).shuffle(solo_pool)
@@ -285,10 +257,7 @@ for dev, problem in solo_assignment_map:
     log(f"  {dev.username} -> '{problem.title}': approve status={resp.status_code}, problem.status={problem.status}")
 
 
-# ──────────────────────────────────────────────
-# Phase 7: run the full lifecycle (escrow, milestones, chat, releases)
-# for every assigned project
-# ──────────────────────────────────────────────
+# Phase 7: run the full lifecycle (escrow, milestones, chat, releases) for every assigned project
 log("\n=== Phase 7: escrow + milestones + chat for every assigned project ===")
 
 def propose_escrow(problem, agreed_cost, funding_percent):
@@ -305,10 +274,8 @@ def agree_escrow(escrow_id, user):
     resp = client.patch(f'/api/problems/escrow/{escrow_id}/agree/', {}, content_type='application/json')
     return resp
 
+# Mirrors EscrowVerifyPaymentView's post-verification effect without hitting Paystack's real /verify endpoint (requires an actual browser checkout, can't be scripted).
 def simulate_deposit(escrow, tx_type='deposit'):
-    """Mirrors EscrowVerifyPaymentView's post-verification effect exactly,
-    without hitting Paystack's real /verify endpoint (that requires an
-    actual completed browser checkout, which can't be scripted)."""
     amount = escrow.full_deposit_amount() if tx_type == 'deposit' else escrow.topup_amount()
     if amount <= 0:
         return
@@ -373,8 +340,7 @@ for problem in assigned_problems:
     chat(problem, dev_or_lead, CHAT_LINES[1])
     chat(problem, problem.poster, CHAT_LINES[2])
 
-    # Kickoff milestone (auto-created on approval) — submit it, which
-    # auto-confirms (0% weight) and triggers real GitHub fork sync.
+    # Kickoff milestone (auto-created on approval) — submitting it auto-confirms (0% weight) and triggers real GitHub fork sync.
     kickoff = problem.milestones.filter(percentage_weight=0).first()
     if kickoff:
         resp = submit_milestone(problem, kickoff, dev_or_lead, "Repository set up and ready.")
@@ -383,8 +349,7 @@ for problem in assigned_problems:
 
     chat(problem, dev_or_lead, CHAT_LINES[3])
 
-    # Escrow: alternate between 70% and 100% funding to demo both paths.
-    funding_percent = 70 if problems.index(problem) % 2 == 0 else 100
+    funding_percent = 70 if problems.index(problem) % 2 == 0 else 100  # alternate to demo both funding paths
     agreed_cost = problem_budgets[problem.pk]
     escrow_resp = propose_escrow(problem, agreed_cost, funding_percent)
     escrow = Escrow.objects.filter(problem=problem).first()
@@ -408,11 +373,7 @@ for problem in assigned_problems:
     escrow.refresh_from_db()
     log(f"  Escrow funded (simulated): status={escrow.status}, amount_funded={escrow.amount_funded}")
 
-    # Weighted milestones summing to 100%, split 80/20. On a 70%-funded
-    # escrow the first (80%) milestone deliberately exceeds what's
-    # available, so it lands in 'awaiting_topup' and genuinely exercises
-    # the funds-availability gate before the top-up retries it (which then
-    # hits the real Paystack transfer layer, same as the 100%-funded case).
+    # 80/20 split — on a 70%-funded escrow the 80% milestone deliberately exceeds what's available, exercising the awaiting_topup gate before the top-up retries it.
     resp1 = propose_milestone(problem, dev_or_lead, "Core feature build", 80, "Core functionality implemented and tested.")
     resp2 = propose_milestone(problem, dev_or_lead, "Polish, QA and handover", 20, "Final polish, bug fixes, and handover docs.")
     weighted = list(problem.milestones.filter(percentage_weight__gt=0).order_by('order'))
@@ -434,20 +395,16 @@ for problem in assigned_problems:
     problem.refresh_from_db()
     log(f"  Final: escrow.status={escrow.status}, problem.status={problem.status}")
 
-    # Real Escrow Agreement PDF generation (FR-25) for one representative project.
-    if problem is assigned_problems[0]:
+    if problem is assigned_problems[0]:  # real Escrow Agreement PDF generation (FR-25) for one representative project
         from problems.agreement import render_agreement_pdf
         pdf_bytes = render_agreement_pdf(escrow)
         log(f"  Generated real Escrow Agreement PDF: {len(pdf_bytes)} bytes")
 
 
-# ──────────────────────────────────────────────
-# Phase 8: demonstrate "must finish current project before starting
-# another" — for both a solo developer and a team.
-# ──────────────────────────────────────────────
+# Phase 8: demonstrate "must finish current project before starting another" for both a solo developer and a team
 log("\n=== Phase 8: demonstrating the one-active-project-at-a-time rule ===")
 
-rule_demo_problem = problems[11]   # "Rule-Demo: Portfolio Website Builder" — still open
+rule_demo_problem = problems[11]  # "Rule-Demo: Portfolio Website Builder" — still open
 still_open_problem = problems[12]  # left genuinely unassigned/open
 log(f"Reserved as still-OPEN listings: '{rule_demo_problem.title}', '{still_open_problem.title}'")
 
@@ -462,9 +419,7 @@ log(f"  Attempt to apply to a 2nd project while active: application created? {af
 
 demo_active_problem.status = 'completed'
 demo_active_problem.save(update_fields=['status'])
-log(f"  Marking '{demo_active_problem.title}' completed (admin override — real fund release is blocked by "
-    f"the still-unresolved Paystack starter-business restriction discussed earlier this session, so no "
-    f"seeded project can reach 'completed' via a genuinely successful transfer right now).")
+log(f"  Marking '{demo_active_problem.title}' completed (admin override — Paystack starter-business account can't do real transfers, so no seeded project reaches 'completed' via a real release).")
 
 apply_as(demo_dev, rule_demo_problem)
 app2 = Application.objects.filter(problem=rule_demo_problem, developer=demo_dev, team__isnull=True).first()
@@ -483,9 +438,7 @@ log(f"  Team attempts a 2nd project while active: application created? {after > 
 log(f"  '{still_open_problem.title}' stays genuinely OPEN on the public board.")
 
 
-# ──────────────────────────────────────────────
 # Final report
-# ──────────────────────────────────────────────
 log("\n=== FINAL COUNTS ===")
 log(f"Users: {CustomUser.objects.count()} (admin=1, posters={CustomUser.objects.filter(role='poster').count()}, "
     f"developers={CustomUser.objects.filter(role='developer').count()})")

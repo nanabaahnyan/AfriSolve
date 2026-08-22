@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
-from .models import Problem, Application, Message, Escrow, EscrowTransaction, ProblemAttachment
+from .models import Problem, Application, Message, Escrow, EscrowTransaction, ProblemAttachment, ATTACHMENT_EXTENSION_VALIDATOR, validate_attachment_size
 from .serializers import ProblemSerializer, ApplicationSerializer, MessageSerializer, EscrowSerializer
 from .authz import get_problem_team, is_authorized_for_chat, get_chat_participants
 
@@ -23,8 +23,8 @@ class ProblemListCreateView(generics.ListCreateAPIView):
             raise PermissionDenied(str(e))
 
 
+# Only the problems posted by the authenticated user.
 class MyProblemsView(generics.ListAPIView):
-    """Returns only the problems posted by the authenticated user."""
     serializer_class = ProblemSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -63,9 +63,7 @@ class ApplicationCreateView(generics.CreateAPIView):
 
             application = serializer.save(developer=self.request.user)
 
-            # Was missing entirely: the poster previously had no way to know
-            # a new application came in short of manually checking their
-            # dashboard's proposals list.
+            # Notify the poster instead of relying on them to check the dashboard manually.
             from notifications.utils import notify
             notify(
                 application.problem.poster,
@@ -116,8 +114,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
                 preview = message.content if len(message.content) <= 80 else message.content[:77] + '...'
                 for recipient in get_chat_participants(problem):
                     if recipient != user:
-                        # In-app only — an email per chat message would be
-                        # spammy for an active conversation.
+                        # In-app only — an email per chat message would be spammy for an active conversation.
                         notify(
                             recipient,
                             f"New message from {user.username} on '{problem.title}': {preview}",
@@ -147,10 +144,7 @@ class ApplicationResponseView(generics.UpdateAPIView):
             from django.utils import timezone
             from notifications.utils import notify
 
-            # Safety net for the "finish one before starting another" rule —
-            # the submission-time check in problem_detail_view already
-            # blocks most cases, but a developer/team could have multiple
-            # pending applications submitted before either was approved.
+            # Safety net for "finish one before another": multiple pending applications can exist before any is approved.
             if application.team:
                 if Application.objects.filter(team=application.team, status='approved').exclude(problem=problem).exclude(problem__status='completed').exists():
                     return Response({"error": f"Team '{application.team.name}' already has an active project — it must be completed before taking on another."}, status=status.HTTP_400_BAD_REQUEST)
@@ -170,12 +164,7 @@ class ApplicationResponseView(generics.UpdateAPIView):
             # Reject other applications for this problem
             Application.objects.filter(problem=problem).exclude(id=application.id).update(status='rejected')
 
-            # Auto-create a 0%-weight kickoff milestone so the developer can
-            # submit their GitHub repo link immediately, without waiting on
-            # an admin to define the project's real (paid) milestones first.
-            # 0% weight means confirming it never releases any escrow funds
-            # — it exists purely to capture the repo link and unblock the
-            # GitHub fork-sync as early as possible.
+            # Auto-create a 0%-weight kickoff milestone so the developer can submit the GitHub repo link before admin defines real milestones.
             from .models import Milestone
             if not problem.milestones.exists():
                 Milestone.objects.create(
@@ -219,9 +208,8 @@ class ApplicationResponseView(generics.UpdateAPIView):
         return Response({"error": "Invalid action. Use 'approve' or 'reject'"}, status=status.HTTP_400_BAD_REQUEST)
 
 
+# Admin sets the agreed cost and whether the poster funds 70% or 100% upfront; the developer pays nothing.
 class EscrowProposeView(generics.CreateAPIView):
-    """Admin sets the agreed cost and whether the poster funds 70% or 100%
-    upfront. The developer pays nothing (item 4)."""
     serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -253,9 +241,7 @@ class EscrowProposeView(generics.CreateAPIView):
             funding_percent_choice=funding_percent_choice,
         )
 
-        # Keep the Problem's displayed budget in sync with the agreed escrow
-        # cost — otherwise admin list views show "—" even after an amount
-        # has genuinely been set for the project.
+        # Keeps the Problem's displayed budget in sync — otherwise admin list views show "—" even after a cost is set.
         problem.budget = agreed_cost
         problem.save(update_fields=['budget'])
 
@@ -271,9 +257,8 @@ class EscrowProposeView(generics.CreateAPIView):
         )
 
 
+# Kept for API completeness (a non-admin-initiated 'proposed' state) — in practice EscrowProposeView sets 'agreed' directly.
 class EscrowAcceptView(generics.UpdateAPIView):
-    """Kept for API completeness (a non-admin-initiated 'proposed' state);
-    in practice EscrowProposeView sets 'agreed' directly, same as before."""
     queryset = Escrow.objects.all()
     serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -300,10 +285,8 @@ class EscrowAcceptView(generics.UpdateAPIView):
         return Response(EscrowSerializer(escrow).data)
 
 
+# FR-25: each party ticks a digital-consent checkbox before the poster may pay; developer_agreed is consent-to-terms only, no deposit owed.
 class EscrowAgreeView(generics.UpdateAPIView):
-    """FR-25: each party ticks a digital-consent checkbox before the poster
-    may pay. developer_agreed now records consent to terms only — the
-    developer/team lead owes no deposit."""
     queryset = Escrow.objects.all()
     serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -331,11 +314,8 @@ class EscrowAgreeView(generics.UpdateAPIView):
         return Response(EscrowSerializer(escrow).data)
 
 
+# Handles both the poster's initial deposit and, when 'awaiting_topup', the remaining-balance top-up; only the poster ever funds escrow.
 class EscrowVerifyPaymentView(generics.UpdateAPIView):
-    """Handles both the poster's initial deposit (70%/100% of agreed_cost)
-    and, when the escrow is 'awaiting_topup', the remaining-balance top-up.
-    Only the poster funds escrow under the new model (item 4) — the
-    developer/team lead pays nothing."""
     queryset = Escrow.objects.all()
     serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -432,10 +412,8 @@ class EscrowDisputeView(generics.UpdateAPIView):
         return Response(EscrowSerializer(escrow).data)
 
 
+# FR-26/27: a party reports quitting; flags the escrow for admin review, payout/refund is a separate manual admin action (EscrowForfeitView).
 class EscrowQuitView(generics.UpdateAPIView):
-    """FR-26/27: a party reports quitting/abandoning the project. This flags
-    the escrow for admin review; the payout/refund is a separate,
-    manually-triggered admin action (FR-43, see EscrowForfeitView)."""
     queryset = Escrow.objects.all()
     serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -484,11 +462,8 @@ class EscrowQuitView(generics.UpdateAPIView):
         return Response(EscrowSerializer(escrow).data)
 
 
+# FR-43: admin triggers payout of the remaining balance — to the developer if the poster quit, or back to the poster if the developer quit.
 class EscrowForfeitView(generics.UpdateAPIView):
-    """FR-43: admin manually triggers payout of the escrow's remaining
-    un-released balance — to the developer if the poster quit (forfeit), or
-    back to the poster if the developer quit (refund), via
-    problems.escrow_engine.process_forfeiture."""
     queryset = Escrow.objects.all()
     serializer_class = EscrowSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -538,9 +513,8 @@ class EscrowActiveView(generics.GenericAPIView):
         return Response(EscrowSerializer(escrow).data)
 
 
+# Team context for a project's assigned-developer side; frontend uses it to decide who sees the payment button and who can chat.
 class EscrowTeamInfoView(generics.GenericAPIView):
-    """Returns team context for the assigned developer side of a project.
-    Used by the frontend to decide who shows the payment button and who can chat."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, problem_id):
@@ -591,10 +565,7 @@ class EscrowTeamInfoView(generics.GenericAPIView):
         })
 
 
-# ──────────────────────────────────────────────
-# Paystack Webhook (NFR-06/FR-24) — authoritative, signature-verified
-# payment confirmation, independent of the client-triggered verify call above.
-# ──────────────────────────────────────────────
+# Paystack webhook (NFR-06/FR-24) — authoritative, signature-verified payment confirmation, independent of the client verify call above.
 import hmac
 import hashlib
 import json
@@ -604,11 +575,7 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST as _require_POST_webhook
 
-# Our client generates references shaped like escrow_<id>_<type>_<...>
-# so the webhook (which has no other link back to our escrow rows, since we
-# don't call Paystack's Initialize Transaction endpoint server-side) can
-# identify which deposit/top-up a given charge.success event belongs to.
-# Only the poster ever pays into escrow under the new model (item 4).
+# References are shaped escrow_<id>_<type>_<...> so the webhook (no other link back to our escrow rows) can identify the deposit/topup.
 _PAYSTACK_REF_PATTERN = _re.compile(r'^escrow_(\d+)_(deposit|topup)_')
 
 
@@ -643,8 +610,7 @@ def paystack_webhook_view(request):
     if not escrow:
         return HttpResponse(status=200)
 
-    # NFR-11: idempotent — ignore a reference that's already been recorded
-    # (replay protection).
+    # NFR-11: idempotent — ignore a reference already recorded (replay protection).
     if EscrowTransaction.objects.filter(paystack_reference=reference).exists():
         return HttpResponse(status=200)
 
@@ -677,22 +643,23 @@ def paystack_webhook_view(request):
     return HttpResponse(status=200)
 
 
-# ──────────────────────────────────────────────
 # Template (SSR) Views
-# ──────────────────────────────────────────────
+import logging
+from django import forms
 from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 from django.contrib import messages as django_messages
 
+logger = logging.getLogger(__name__)
 
+
+# FR-10: the public board only shows unassigned problems; one search box covers title, description, and location.
 def problem_list_view(request):
-    # FR-10: the public board only shows unassigned problems.
-    # One search box covers title, description, and location — a separate
-    # location text filter alongside it was redundant.
     search_query = request.GET.get('q', '').strip()
     category = request.GET.get('category', '')
     date_from = request.GET.get('date_from', '')
@@ -727,9 +694,9 @@ def problem_list_view(request):
     return render(request, 'problems/list.html', context)
 
 
+# FR-25: downloadable PDF Project Agreement.
 @login_required
 def escrow_agreement_pdf_view(request, escrow_id):
-    """FR-25: downloadable PDF Project Agreement."""
     from django.http import HttpResponse
     escrow = get_object_or_404(Escrow, id=escrow_id)
     problem = escrow.problem
@@ -776,16 +743,12 @@ def problem_detail_view(request, pk):
                 if not team:
                     django_messages.error(request, 'You can only apply on behalf of an active team you lead.')
                     return redirect('problems:detail', pk=pk)
-                # A team must finish its current assignment before taking on
-                # another — but this is independent of any solo work its
-                # individual members are doing on the side.
+                # A team must finish its current assignment first — independent of solo work its members do on the side.
                 if Application.objects.filter(team=team, status='approved').exclude(problem__status='completed').exists():
                     django_messages.error(request, f"Team '{team.name}' already has an active project — it must be completed before taking on another.")
                     blocked = True
             else:
-                # A solo developer must finish their own active solo
-                # assignment first. Being on an active team project doesn't
-                # block this — team and solo work are tracked independently.
+                # A solo developer must finish their own active solo assignment first; team and solo work are tracked independently.
                 if Application.objects.filter(developer=user, team__isnull=True, status='approved').exclude(problem__status='completed').exists():
                     django_messages.error(request, 'You already have an active solo project — finish it before applying to another.')
                     blocked = True
@@ -864,9 +827,7 @@ def problem_chat_view(request, pk):
     # Get active escrow
     escrow = Escrow.objects.filter(problem=problem).exclude(status='cancelled').first()
 
-    # Item 4: the developer never pays into escrow anymore, but this still
-    # identifies who's authorized to act on the dev side (agree/quit) — the
-    # team lead for a team project, or the solo assigned developer.
+    # Identifies who can act on the dev side (agree/quit) — team lead for a team project, or the solo assigned developer.
     is_dev_side_authorized = False
     if team_info:
         is_dev_side_authorized = team_info.get('current_user_is_team_lead', False)
@@ -911,6 +872,31 @@ def problem_post_view(request):
                     'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
                 })
 
+        image = request.FILES.get('image')
+        if image:
+            # Same check a ModelForm's ImageField would run (Pillow-verified, not just extension/content-type) —
+            # this view builds the Problem directly via .create() rather than a form, so it has to run explicitly.
+            try:
+                forms.ImageField().clean(image)
+            except DjangoValidationError:
+                django_messages.error(request, 'That file is not a valid image. Please upload a JPEG, PNG, or similar image file.')
+                return render(request, 'problems/post.html', {
+                    'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
+                })
+
+        # Same reasoning as the image check above — validate every attachment before creating
+        # anything, so a bad file rejects the whole submission instead of leaving a half-saved problem.
+        attachment_files = request.FILES.getlist('attachments')
+        for f in attachment_files:
+            try:
+                ATTACHMENT_EXTENSION_VALIDATOR(f)
+                validate_attachment_size(f)
+            except DjangoValidationError as exc:
+                django_messages.error(request, f"Attachment '{f.name}' was rejected: {exc.messages[0]}")
+                return render(request, 'problems/post.html', {
+                    'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
+                })
+
         if not (title and category and description):
             django_messages.error(request, 'Title, category, and description are required.')
         elif request.user.role != 'poster' and not request.user.is_staff:
@@ -918,17 +904,24 @@ def problem_post_view(request):
         elif not request.user.is_verified and not request.user.is_staff:
             django_messages.error(request, 'Please verify your email address before posting a problem.')
         else:
-            problem = Problem.objects.create(
-                title=title,
-                category=category,
-                location=location,
-                description=description,
-                business_impact=business_impact,
-                budget=budget,
-                image=request.FILES.get('image'),
-                poster=request.user,
-            )
-            for f in request.FILES.getlist('attachments'):
+            try:
+                problem = Problem.objects.create(
+                    title=title,
+                    category=category,
+                    location=location,
+                    description=description,
+                    business_impact=business_impact,
+                    budget=budget,
+                    image=image,
+                    poster=request.user,
+                )
+            except Exception as exc:
+                logger.error("Problem creation failed (likely a bad image upload rejected by storage): %s", exc)
+                django_messages.error(request, 'Could not save your problem — the uploaded image could not be processed. Please try a different image.')
+                return render(request, 'problems/post.html', {
+                    'categories': ['Health & Environment', 'Commerce', 'Education & Transport', 'Agriculture', 'Other'],
+                })
+            for f in attachment_files:
                 ProblemAttachment.objects.create(problem=problem, file=f)
             django_messages.success(request, 'Problem posted successfully!')
             return redirect('dashboard')
@@ -938,9 +931,7 @@ def problem_post_view(request):
     })
 
 
-# ──────────────────────────────────────────────
 # Milestones (item 3: GitHub sync, item 4: escrow release)
-# ──────────────────────────────────────────────
 from .models import Milestone
 from django.core.exceptions import ValidationError as _DjangoValidationError
 
@@ -973,11 +964,8 @@ def milestones_view(request, pk):
     })
 
 
+# Kicks off the fork-or-pull-latest task; never raises, since the caller's request must succeed even if enqueueing fails (no broker running).
 def _enqueue_github_sync(milestone):
-    """Kicks off the fork-or-pull-latest task for this milestone's repo.
-    Never raises — the caller's request must always succeed regardless of
-    whether the sync could even be *enqueued* (no Celery worker/broker
-    running locally), not just whether the GitHub API call later fails."""
     try:
         from .tasks import sync_milestone_github_task
         sync_milestone_github_task.delay(milestone.id)
@@ -991,11 +979,8 @@ def _enqueue_github_sync(milestone):
         return "GitHub sync could not be started (see admin GitHub Sync Status to retry)."
 
 
+# Attempts the proportional escrow release for a confirmed milestone; no-op if the project has no escrow yet (e.g. the kickoff milestone).
 def _attempt_escrow_release(problem, milestone):
-    """Attempts the proportional escrow release for a confirmed milestone.
-    A no-op (returns '') if the project has no escrow yet — e.g. the
-    0%-weight kickoff milestone, which is often auto-confirmed before an
-    admin has even proposed a cost."""
     escrow = getattr(problem, 'escrow', None)
     if not escrow:
         return ""
@@ -1006,19 +991,8 @@ def _attempt_escrow_release(problem, milestone):
 
 @login_required
 @require_POST
+# Submitting (not confirming) triggers the GitHub sync; a 0%-weight milestone auto-confirms immediately since there's nothing financial to gate.
 def milestone_submit_view(request, pk):
-    """Developer marks a milestone 'submitted'. A valid GitHub repo URL is
-    required — either already set on the Problem, or provided in this
-    submission, per item 3. Submitting is what triggers the GitHub
-    fork-or-pull-latest sync (not confirming) — the developer's own act of
-    updating their progress is what pulls their latest commits into the
-    admin's copy, with no separate admin action needed for that part.
-
-    A 0%-weight milestone (e.g. the auto-created kickoff/repo-setup
-    checkpoint) carries no payment, so it's auto-confirmed immediately on
-    submission instead of waiting on the poster/admin — there's nothing
-    financial to gate. Real, weighted milestones still require the poster
-    or an admin to confirm them before any escrow funds release."""
     problem = get_object_or_404(Problem, pk=pk)
     milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
 
@@ -1043,7 +1017,14 @@ def milestone_submit_view(request, pk):
 
     milestone.note = request.POST.get('note', '')
     if request.FILES.get('attachment'):
-        milestone.attachment = request.FILES['attachment']
+        attachment = request.FILES['attachment']
+        try:
+            ATTACHMENT_EXTENSION_VALIDATOR(attachment)
+            validate_attachment_size(attachment)
+        except _DjangoValidationError as exc:
+            django_messages.error(request, f"Attachment rejected: {exc.messages[0]}")
+            return redirect('problems:milestones', pk=pk)
+        milestone.attachment = attachment
     milestone.status = 'submitted'
     from django.utils import timezone as _tz
     milestone.submitted_at = _tz.now()
@@ -1058,9 +1039,7 @@ def milestone_submit_view(request, pk):
         subject=f"AfriSolve Hub: Milestone submitted on '{problem.title}'",
     )
 
-    # Give admins an automatic receipt too — the repo link and requirements
-    # note are included right in the notification so there's a record they
-    # were received, without an admin having to go looking for them.
+    # Automatic receipt to admins with the repo link/notes, so there's a record without them having to go looking.
     from users.models import CustomUser
     admin_message = (
         f"{request.user.username} submitted milestone '{milestone.title}' on '{problem.title}' "
@@ -1102,10 +1081,8 @@ def milestone_submit_view(request, pk):
 
 @login_required
 @require_POST
+# Poster or admin confirms a submitted milestone, releasing its escrow share; GitHub sync already happened at submission, this is purely the payment gate.
 def milestone_confirm_view(request, pk):
-    """Poster or admin confirms a submitted milestone, releasing its share
-    of the escrow (item 4). The GitHub sync itself already happened at
-    submission time — confirming here is purely the payment-release gate."""
     problem = get_object_or_404(Problem, pk=pk)
     milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
 
@@ -1113,10 +1090,7 @@ def milestone_confirm_view(request, pk):
         django_messages.error(request, "Only the project poster or an admin can confirm a milestone.")
         return redirect('problems:milestones', pk=pk)
 
-    # 'awaiting_topup'/'transfer_failed' are retryable — the money/payout
-    # situation may well have changed since the original block (topped up,
-    # payout details added, a transient Paystack error resolved), and
-    # otherwise there'd be no way to ever retry a stuck release at all.
+    # 'awaiting_topup'/'transfer_failed' are retryable — otherwise a stuck release could never be retried.
     if milestone.status not in ('submitted', 'awaiting_topup', 'transfer_failed'):
         django_messages.error(request, "Only a submitted (or stuck/retryable) milestone can be confirmed.")
         return redirect('problems:milestones', pk=pk)
@@ -1144,14 +1118,8 @@ def milestone_confirm_view(request, pk):
 
 @login_required
 @require_POST
+# Developer/team-lead self-service: propose a new milestone and submit it in one step; still fully payment-gated like an admin-defined one.
 def milestone_propose_view(request, pk):
-    """Developer/team-lead self-service: propose a NEW milestone (title +
-    suggested % weight) and submit it in one step, since they're the one
-    reporting the completed work. Still fully payment-gated — it lands in
-    'submitted' status just like an admin-defined milestone, and the poster
-    or an admin must confirm it before any escrow funds release. This is
-    what lets a developer keep advancing their own progress without an
-    admin having to pre-define every checkpoint."""
     import decimal
     from django.db.models import Sum
     from django.utils import timezone as _tz
@@ -1200,12 +1168,21 @@ def milestone_propose_view(request, pk):
         return redirect('problems:milestones', pk=pk)
     problem.save(update_fields=['github_repo_url'])
 
+    attachment = request.FILES.get('attachment')
+    if attachment:
+        try:
+            ATTACHMENT_EXTENSION_VALIDATOR(attachment)
+            validate_attachment_size(attachment)
+        except _DjangoValidationError as exc:
+            django_messages.error(request, f"Attachment rejected: {exc.messages[0]}")
+            return redirect('problems:milestones', pk=pk)
+
     order = problem.milestones.count()
     milestone = Milestone.objects.create(
         problem=problem, title=title, percentage_weight=weight, order=order,
         proposed_by=request.user, status='submitted', submitted_at=_tz.now(),
         note=request.POST.get('note', ''),
-        attachment=request.FILES.get('attachment'),
+        attachment=attachment,
     )
 
     sync_message = _enqueue_github_sync(milestone)
@@ -1240,12 +1217,8 @@ def milestone_propose_view(request, pk):
 
 @login_required
 @require_POST
+# Poster or admin declines a submitted milestone without paying it; rejected milestones free their weight budget for a corrected re-proposal.
 def milestone_reject_view(request, pk):
-    """Poster or admin declines a submitted milestone without paying it —
-    needed now that developers can propose their own weights, so a poster
-    who disagrees with a suggested percentage has a real way to say no
-    instead of leaving it stuck in 'submitted' forever. Rejected milestones
-    free up their weight budget for a corrected re-proposal."""
     problem = get_object_or_404(Problem, pk=pk)
     milestone = get_object_or_404(Milestone, pk=request.POST.get('milestone_id'), problem=problem)
 
@@ -1278,18 +1251,11 @@ def milestone_reject_view(request, pk):
     return redirect('problems:milestones', pk=pk)
 
 
-# ──────────────────────────────────────────────
-# Poster self-service pages — consolidated cross-project views so a poster
-# doesn't have to open each project's chat/milestones page individually to
-# find what needs their attention.
-# ──────────────────────────────────────────────
+# Poster self-service pages — consolidated cross-project views instead of opening each project's chat/milestones page individually.
 
+# All of a poster's escrow agreements, each with whatever action is currently available — same state machine as the chat page, across every project.
 @login_required
 def poster_funding_list_view(request):
-    """All of a poster's escrow agreements in one place, each with whatever
-    action is actually available right now (accept terms, digitally agree,
-    fund, top up) — the same state machine as the project chat page, just
-    across every project instead of one at a time."""
     user = request.user
     if user.role != 'poster' and not user.is_staff:
         django_messages.error(request, "This page is for problem posters.")
@@ -1306,10 +1272,8 @@ def poster_funding_list_view(request):
 
 
 @login_required
+# Every milestone across a poster's projects actually waiting on them: submitted, stuck awaiting top-up, or a retryable failed payout.
 def poster_pending_milestones_view(request):
-    """Every milestone across all of a poster's projects that's actually
-    waiting on them right now: submitted for review, stuck awaiting a
-    top-up, or a payout that failed and can be retried."""
     user = request.user
     if user.role != 'poster' and not user.is_staff:
         django_messages.error(request, "This page is for problem posters.")
@@ -1326,12 +1290,8 @@ def poster_pending_milestones_view(request):
 
 
 @login_required
+# Every pending application across a poster's open problems; view-only, since FR-18 reserves approve/reject for admins.
 def poster_pending_proposals_view(request):
-    """Every pending application across all of a poster's open problems, in
-    one place. View-only: per FR-18, only administrators may approve or
-    reject an application — this page exists so a poster can see who has
-    applied without digging through each problem individually, not to
-    bypass that admin-review step."""
     user = request.user
     if user.role != 'poster' and not user.is_staff:
         django_messages.error(request, "This page is for problem posters.")
@@ -1347,12 +1307,8 @@ def poster_pending_proposals_view(request):
 
 
 @login_required
+# Escrow transaction ledger + agreement PDF links, scoped by role: admins see everything, posters/developers see their own projects only.
 def payment_history_view(request):
-    """Escrow transaction ledger + agreement PDF links, scoped to whatever
-    the viewing role should actually see: admins see every transaction,
-    posters see the ones on their own projects (money they've paid out),
-    developers see the ones on projects assigned to them (money they've
-    earned)."""
     from django.core.paginator import Paginator
 
     user = request.user

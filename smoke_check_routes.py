@@ -1,3 +1,8 @@
+# Standalone manual smoke check — run directly with `python smoke_check_routes.py`, never via
+# `manage.py test`. Deliberately named outside Django's test-discovery pattern (test*.py): this
+# script writes real rows against whatever database DJANGO_SETTINGS_MODULE points at (it was
+# previously named test_routes_final.py and got swept into `manage.py test`'s discovery, which
+# ran this against the real dev database before the test-DB swap even happened).
 import os
 import django
 from django.test import Client

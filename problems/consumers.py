@@ -6,9 +6,8 @@ from channels.db import database_sync_to_async
 from .authz import is_authorized_for_chat
 
 
+# Per-problem real-time chat (FR-35); one channel group per problem, only poster/assigned developer/team/admins may join.
 class ChatConsumer(AsyncWebsocketConsumer):
-    """Per-problem real-time chat (FR-35). One channel group per problem;
-    only the poster, assigned developer/team, and admins may join."""
 
     async def connect(self):
         self.problem_id = self.scope['url_route']['kwargs']['problem_id']
@@ -27,10 +26,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if hasattr(self, 'group_name'):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
+    # Messages are created via the REST endpoint (shared validation); this socket only broadcasts that one exists.
     async def receive(self, text_data):
-        """Messages are actually created via the REST endpoint (so file
-        uploads/history reuse the same validation); the WebSocket is used to
-        broadcast that a new message exists so clients can refetch it."""
         pass
 
     async def chat_message(self, event):

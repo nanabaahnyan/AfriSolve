@@ -1,6 +1,4 @@
-"""Item 7: real-time admin analytics — aggregated via the ORM (TruncDate/
-TruncWeek + annotate/aggregate), never by looping over full querysets in
-Python. All data is live from the database; nothing here is hardcoded."""
+# Item 7: real-time admin analytics — aggregated via the ORM (TruncDate/TruncWeek), never Python loops; all data is live.
 
 from datetime import timedelta
 
@@ -24,9 +22,8 @@ def _range_start(range_key):
     return timezone.now() - timedelta(days=days)
 
 
+# Daily buckets for short windows, weekly for longer ones so the series isn't too dense.
 def _trunc_fn(range_key):
-    # Daily buckets for short windows, weekly for longer ones so the series
-    # doesn't get too dense to read.
     return TruncDate if range_key in ('7d', '30d') else TruncWeek
 
 
@@ -46,14 +43,13 @@ def dashboard_analytics_view(request):
         problems_qs = problems_qs.filter(created_at__gte=start)
         transactions_qs = transactions_qs.filter(created_at__gte=start)
 
-    # 1. User growth by month (bar chart — count of new users per month,
-    # independent of the daily/weekly granularity used for the other charts).
+    # User growth by month — independent of the daily/weekly granularity used for the other charts.
     user_growth = list(
         users_qs.annotate(period=TruncMonth('date_joined')).values('period')
         .annotate(count=Count('id')).order_by('period')
     )
 
-    # 2. Problems posted vs resolved
+    # Problems posted vs resolved
     problems_posted = list(
         problems_qs.annotate(period=trunc('created_at')).values('period')
         .annotate(count=Count('id')).order_by('period')
@@ -63,7 +59,7 @@ def dashboard_analytics_view(request):
         .annotate(count=Count('id')).order_by('period')
     )
 
-    # 3. Payment/escrow volume — funded (deposit+topup), released, pending
+    # Payment/escrow volume — funded (deposit+topup), released, pending
     volume = transactions_qs.aggregate(
         funded=Sum('amount', filter=Q(type__in=['deposit', 'topup'])),
         released=Sum('amount', filter=Q(type__in=['release', 'forfeit'])),
@@ -83,8 +79,7 @@ def dashboard_analytics_view(request):
             'released': float(volume['released'] or 0),
             'pending_topup_count': pending_escrow,
         },
-        # Live summary cards (item 7 requirement: cards reflect real counts,
-        # not just the charts) — unaffected by the date-range filter.
+        # Live summary cards, unaffected by the date-range filter.
         'summary': _summary(),
     })
 

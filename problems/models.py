@@ -1,6 +1,7 @@
 import decimal
 
-from django.core.validators import RegexValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator, FileExtensionValidator
 from django.db import models
 from django.db.models import Sum
 from django.conf import settings
@@ -9,6 +10,18 @@ GITHUB_REPO_URL_VALIDATOR = RegexValidator(
     regex=r'^https://github\.com/[\w.\-]+/[\w.\-]+/?$',
     message="Enter a valid GitHub repository URL, e.g. https://github.com/owner/repo",
 )
+
+ATTACHMENT_EXTENSION_VALIDATOR = FileExtensionValidator(
+    allowed_extensions=['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip'],
+)
+ATTACHMENT_MAX_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+# Only enforced automatically by a ModelForm's full_clean(); views that build these objects via
+# .objects.create() directly (bypassing a form) must call this explicitly before saving.
+def validate_attachment_size(f):
+    if f.size > ATTACHMENT_MAX_SIZE_BYTES:
+        raise ValidationError(f"File too large — maximum size is {ATTACHMENT_MAX_SIZE_BYTES // (1024 * 1024)} MB.")
 
 
 class Problem(models.Model):
@@ -41,11 +54,9 @@ class Problem(models.Model):
     def __str__(self):
         return self.title
 
+    # Completed reads 100% regardless of weights; otherwise the live sum of confirmed Milestone weights — the sole progress-tracking source.
     @property
     def current_progress(self):
-        """Completed projects always read 100%, regardless of how the
-        milestones/weights were defined. Otherwise, the live sum of
-        confirmed Milestone weights — the sole progress-tracking model."""
         if self.status == 'completed':
             return 100
 
@@ -55,10 +66,10 @@ class Problem(models.Model):
         return int(round(confirmed_weight))
 
 
+# Files attached to a problem at posting time (FR-09).
 class ProblemAttachment(models.Model):
-    """Files attached to a problem at posting time (FR-09)."""
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='attachments')
-    file = models.FileField(upload_to='problem_attachments/')
+    file = models.FileField(upload_to='problem_attachments/', validators=[ATTACHMENT_EXTENSION_VALIDATOR, validate_attachment_size])
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -85,12 +96,12 @@ class Application(models.Model):
         who = f"Team '{self.team.name}'" if self.team else self.developer.username
         return f"{who} -> {self.problem.title}"
 
+# Project-scoped chat between poster and the assigned developer/team.
 class Message(models.Model):
-    """Project-scoped chat between poster and the assigned developer/team."""
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='messages')
     sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sent_messages')
     content = models.TextField(blank=True)
-    attachment = models.FileField(upload_to='chat_attachments/', blank=True, null=True)
+    attachment = models.FileField(upload_to='chat_attachments/', blank=True, null=True, validators=[ATTACHMENT_EXTENSION_VALIDATOR, validate_attachment_size])
     reply_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='replies')
     created_at = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)
@@ -102,16 +113,8 @@ class Message(models.Model):
         return f"{self.sender.username} → {self.problem.title}: {self.content[:40]}"
 
 
+# Item 4: replaces the old 20%/20% EscrowAgreement — poster funds 70/100% upfront, developer pays nothing; released progressively per Milestone, never more than funded.
 class Escrow(models.Model):
-    """Item 4: replaces the old 20%/20% split-deposit EscrowAgreement.
-
-    The poster funds 70% or 100% of agreed_cost upfront; the developer pays
-    nothing. Money is released progressively as Milestones are confirmed
-    (see Milestone/EscrowTransaction and problems.escrow_engine), never more
-    than what's actually funded. amount_funded/amount_released are computed
-    properties (see below) — always summed live from EscrowTransaction rows,
-    never hand-maintained counters that could drift from the ledger.
-    """
     STATUS_CHOICES = (
         ('proposed', 'Proposed'),
         ('agreed', 'Agreed & Unfunded'),
@@ -135,22 +138,16 @@ class Escrow(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    # FR-25: both parties must digitally agree to the PDF project agreement
-    # before the poster may pay. "developer_agreed" now means the developer/
-    # team lead consented to the terms — not that they owe a deposit.
+    # FR-25: both parties must digitally agree to the PDF agreement before paying; developer_agreed means consent to terms, not a deposit owed.
     poster_agreed = models.BooleanField(default=False)
     developer_agreed = models.BooleanField(default=False)
     poster_agreed_at = models.DateTimeField(blank=True, null=True)
     developer_agreed_at = models.DateTimeField(blank=True, null=True)
 
-    # FR-28: platform escrow management fee (2-5%), captured at proposal time
-    # so later changes to the site-wide default don't retroactively change it.
+    # FR-28: platform fee (2-5%) captured at proposal time so later site-wide default changes don't apply retroactively.
     platform_fee_percent = models.DecimalField(max_digits=4, decimal_places=2, default=0)
 
-    # FR-26/27/43: forfeiture/refund bookkeeping for whoever quit. Since only
-    # the poster funds escrow, "developer forfeits" now means their unreleased
-    # milestone earnings are refunded to the poster; "poster forfeits" means
-    # the remaining unreleased balance is paid out to the developer.
+    # FR-26/27/43: forfeiture bookkeeping — developer forfeits refunds unreleased earnings to the poster; poster forfeits pays the remaining balance to the developer.
     forfeited_party = models.CharField(
         max_length=20, blank=True, null=True,
         choices=(('poster', 'Poster'), ('developer', 'Developer')),
@@ -160,45 +157,39 @@ class Escrow(models.Model):
     def save(self, *args, **kwargs):
         if not self.platform_fee_percent:
             import decimal
-            # ESCROW_PLATFORM_FEE_PERCENT is a plain float from settings/env —
-            # convert via str() to avoid binary-float imprecision leaking into
-            # a DecimalField (item 4 requires Decimal throughout).
+            # ESCROW_PLATFORM_FEE_PERCENT is a plain float — convert via str() to avoid binary-float imprecision leaking into a DecimalField.
             self.platform_fee_percent = decimal.Decimal(str(settings.ESCROW_PLATFORM_FEE_PERCENT))
         super().save(*args, **kwargs)
 
+    # Always summed live from EscrowTransaction rows — never a hand-maintained counter that could drift from the ledger.
     @property
     def amount_funded(self):
-        """Always summed live from EscrowTransaction rows — never a hand-
-        maintained counter, so it can never drift from the ledger that's
-        actually the source of truth."""
         total = self.transactions.filter(
             type__in=['deposit', 'topup'], status='success'
         ).aggregate(total=Sum('amount'))['total']
         return total or decimal.Decimal('0.00')
 
+    # Everything that's left escrow (releases, forfeitures, refunds) — summed live from the ledger, same reason as amount_funded.
     @property
     def amount_released(self):
-        """Everything that's left escrow (milestone releases, forfeiture
-        payouts, and refunds) — summed live from the transaction ledger for
-        the same reason as amount_funded above."""
         total = self.transactions.filter(
             type__in=['release', 'forfeit', 'refund'], status='success'
         ).aggregate(total=Sum('amount'))['total']
         return total or decimal.Decimal('0.00')
 
+    # Deposited but not yet released — the ceiling for any single release.
     def remaining_available(self):
-        """Deposited but not yet released — the ceiling for any single release."""
         return self.amount_funded - self.amount_released
 
+    # The amount due for the initial deposit (70% or 100% of agreed_cost).
     def full_deposit_amount(self):
-        """The amount due for the *initial* deposit (70% or 100% of agreed_cost)."""
         import decimal
         return (decimal.Decimal(str(self.agreed_cost)) * decimal.Decimal(str(self.funding_percent_choice)) / decimal.Decimal('100')).quantize(
             decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP
         )
 
+    # What's left to reach 100% funding (0 if already fully funded).
     def topup_amount(self):
-        """What's left to reach 100% funding (0 if already fully funded)."""
         import decimal
         full = decimal.Decimal(str(self.agreed_cost)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
         remaining = full - self.amount_funded
@@ -218,10 +209,8 @@ class Escrow(models.Model):
         return f"Escrow for {self.problem.title} - {self.status} ({self.agreed_cost} GHS)"
 
 
+# Item 4's audit trail — every deposit/topup/release/forfeit/refund is a row here; this table is the source of truth.
 class EscrowTransaction(models.Model):
-    """Item 4's audit trail: every deposit, top-up, release, forfeit, and
-    refund is a row here — this table is the source of truth; Escrow's
-    amount_funded/amount_released properties are always summed live from it."""
     TYPE_CHOICES = (
         ('deposit', 'Initial Deposit'),
         ('topup', 'Top-Up Deposit'),
@@ -251,13 +240,8 @@ class EscrowTransaction(models.Model):
         return f"{self.get_type_display()} — {self.amount} GHS ({self.escrow.problem.title})"
 
 
+# Item 3/4: weighted project checkpoint — submit requires a GitHub repo link, confirm triggers fork-sync + proportional escrow release. Replaces the old ProgressUpdate log.
 class Milestone(models.Model):
-    """Item 3/4: a weighted checkpoint on a project. Submitting one requires
-    a GitHub repo link on the Problem; confirming one (poster/admin) triggers
-    both the GitHub fork-sync (item 3) and the proportional escrow release
-    (item 4). The sole progress-tracking mechanism in the app — the legacy
-    free-form ProgressUpdate log was removed in favor of this."""
-
     STATUS_CHOICES = (
         ('pending', 'Pending'),
         ('submitted', 'Submitted for Review'),
@@ -281,7 +265,7 @@ class Milestone(models.Model):
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='pending')
 
     note = models.TextField(blank=True, null=True)
-    attachment = models.FileField(upload_to='milestone_attachments/', blank=True, null=True)
+    attachment = models.FileField(upload_to='milestone_attachments/', blank=True, null=True, validators=[ATTACHMENT_EXTENSION_VALIDATOR, validate_attachment_size])
     submitted_at = models.DateTimeField(blank=True, null=True)
     confirmed_at = models.DateTimeField(blank=True, null=True)
     confirmed_by = models.ForeignKey(
@@ -290,17 +274,13 @@ class Milestone(models.Model):
     )
     rejection_reason = models.TextField(blank=True, null=True)
 
-    # Who created this milestone entry — an admin (via Manage Problems) or
-    # the developer themselves (self-proposed, still payment-gated by
-    # poster/admin confirmation). Null for the system-auto-created 0%-weight
-    # kickoff milestone.
+    # Who created this milestone — admin or self-proposed developer (still payment-gated by confirmation); null for the auto-created 0% kickoff.
     proposed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='proposed_milestones',
     )
 
-    # Item 3: GitHub sync bookkeeping, populated by the Celery task triggered
-    # on confirmation.
+    # Item 3: GitHub sync bookkeeping, populated by the Celery task triggered on confirmation.
     github_sync_status = models.CharField(max_length=20, choices=GITHUB_SYNC_STATUS_CHOICES, default='not_synced')
     github_fork_url = models.CharField(max_length=500, blank=True, null=True)
     github_synced_at = models.DateTimeField(blank=True, null=True)

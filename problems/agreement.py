@@ -1,8 +1,4 @@
-"""FR-25: downloadable PDF Project Agreement (cost, timeline, deliverables,
-forfeiture terms). Uses WeasyPrint per the SRS when its native GTK/Pango
-libraries are available; otherwise falls back to a pure-Python reportlab
-render so the feature still works on machines (e.g. plain Windows) that
-don't have those system libraries installed."""
+# FR-25: PDF Project Agreement — WeasyPrint when GTK/Pango is available, else a pure-Python reportlab fallback.
 
 from django.template.loader import render_to_string
 

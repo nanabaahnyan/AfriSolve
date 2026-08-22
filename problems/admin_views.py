@@ -1,8 +1,4 @@
-"""Admin dashboard CRUD for Problems (item 1).
-
-Soft-delete only; blocked outright for a problem with an active/in-progress
-team attached (status == 'assigned') unless the admin explicitly confirms.
-"""
+# Admin dashboard CRUD for Problems — soft-delete only; blocked for an active/assigned problem unless the admin confirms.
 
 from decimal import Decimal
 
@@ -23,9 +19,7 @@ from .forms import ProblemAdminForm, CATEGORY_CHOICES
 def problem_admin_list_view(request):
     problems = Problem.objects.filter(is_deleted=False).select_related('poster').order_by('-created_at')
 
-    # A single search box covers title, poster username, and location —
-    # separate text filters for each used to crowd the filter bar out of
-    # room, and all three are just as easily reached by one broad search.
+    # Single search box covers title, poster, and location — separate filters would crowd the filter bar.
     q = request.GET.get('q', '').strip()
     status = request.GET.get('status', '')
     category = request.GET.get('category', '')
@@ -63,7 +57,7 @@ def problem_admin_list_view(request):
 @admin_required
 def problem_admin_create_view(request):
     if request.method == "POST":
-        form = ProblemAdminForm(request.POST)
+        form = ProblemAdminForm(request.POST, request.FILES)
         if form.is_valid():
             problem = form.save()
             messages.success(request, f"Problem '{problem.title}' was created.")
@@ -78,7 +72,7 @@ def problem_admin_create_view(request):
 def problem_admin_update_view(request, pk):
     target = get_object_or_404(Problem, pk=pk, is_deleted=False)
     if request.method == "POST":
-        form = ProblemAdminForm(request.POST, instance=target)
+        form = ProblemAdminForm(request.POST, request.FILES, instance=target)
         if form.is_valid():
             form.save()
             messages.success(request, f"Problem '{target.title}' was updated.")
@@ -116,14 +110,9 @@ def problem_admin_delete_view(request, pk):
     })
 
 
-# ──────────────────────────────────────────────
-# Milestone definition + GitHub sync status (item 3)
-# ──────────────────────────────────────────────
-
+# Defines a problem's weighted milestone set; percentages must sum to 100 across all milestones.
 @admin_required
 def problem_milestones_admin_view(request, pk):
-    """Define the weighted milestone set for a problem. Percentages must sum
-    to 100 across all of a problem's milestones."""
     problem = get_object_or_404(Problem, pk=pk, is_deleted=False)
 
     if request.method == "POST":
@@ -173,10 +162,9 @@ def problem_milestones_admin_view(request, pk):
     })
 
 
+# Admin view of every milestone's GitHub sync state, with manual retry for failed/pending ones.
 @admin_required
 def github_sync_status_view(request):
-    """Admin-facing view of every milestone's GitHub sync state, with a
-    manual retry for failed/pending ones."""
     milestones = Milestone.objects.exclude(github_sync_status='not_synced').select_related('problem').order_by('-confirmed_at')
     return render(request, "problems/github_sync_status.html", {"milestones": milestones})
 
@@ -197,14 +185,7 @@ def github_sync_retry_view(request, milestone_id):
     return redirect("problems:github_sync_status")
 
 
-# ──────────────────────────────────────────────
-# Escrow management — view-only list (escrows aren't created/edited/deleted
-# here; every real action — fund, release, dispute, forfeit — happens on the
-# project's chat page, same as the dashboard's inline "Escrow Management"
-# table). This just gives admins a real, searchable, filterable destination
-# for "Active Escrows" instead of Django's built-in /admin/.
-# ──────────────────────────────────────────────
-
+# Read-only escrow list — funding/release/dispute/forfeit actions happen on the project chat page, not here.
 @admin_required
 def escrow_admin_list_view(request):
     escrows = Escrow.objects.select_related('problem', 'problem__poster', 'problem__assigned_developer').order_by('-created_at')
@@ -237,14 +218,7 @@ def escrow_admin_list_view(request):
     return render(request, "problems/admin_escrow_list.html", context)
 
 
-# ──────────────────────────────────────────────
-# Developer Proposals — dedicated admin page for reviewing/approving or
-# rejecting Applications. Previously this only lived as an in-page section
-# on the dashboard; it now has its own searchable, filterable destination
-# like every other "Manage X" admin page, and the sidebar's "Project
-# Proposals" link points here instead of a dashboard anchor.
-# ──────────────────────────────────────────────
-
+# Admin review queue for Applications — previously just an in-page dashboard section.
 @admin_required
 def proposals_admin_list_view(request):
     applications = Application.objects.select_related(

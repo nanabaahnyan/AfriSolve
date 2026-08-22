@@ -43,14 +43,14 @@
 <text x="510" y="572" text-anchor="middle" font-size="9" fill="#145A32">File Uploads (Card/Attach/Chat)</text>
 <path d="M 434 430 Q 331 491 270 595" fill="none" stroke="#1A7A55" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#ao)"/>
 <rect x="267" y="491" width="151" height="13" rx="2" fill="white" opacity="0.78"/>
-<text x="342" y="500" text-anchor="middle" font-size="9" fill="#145A32">KYC · Progress · Payment Emails</text>
+<text x="342" y="500" text-anchor="middle" font-size="9" fill="#145A32">Verification · Progress · Payment Emails</text>
 <path d="M 403 379 Q 309 354 218 388" fill="none" stroke="#1A7A55" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#ao)"/>
 <rect x="250" y="344" width="123" height="13" rx="2" fill="white" opacity="0.78"/>
 <text x="311" y="353" text-anchor="middle" font-size="9" fill="#145A32">Payment · Approval Alerts</text>
 <ellipse cx="545" cy="375" rx="142" ry="88" fill="#0E6655" stroke="#0A5C4A" stroke-width="2.5"/>
 <text x="545" y="353" text-anchor="middle" font-size="14" font-weight="bold" fill="white">AfriSolve Hub</text>
 <line x1="435" y1="365" x2="655" y2="365" stroke="white" stroke-width="0.5" opacity="0.4"/>
-<text x="545" y="380" text-anchor="middle" font-size="9" fill="white" opacity="0.93">Problem Marketplace · Ghana Card KYC</text>
+<text x="545" y="380" text-anchor="middle" font-size="9" fill="white" opacity="0.93">Problem Marketplace · Email Verification</text>
 <text x="545" y="394" text-anchor="middle" font-size="9" fill="white" opacity="0.93">Escrow Management · Progress Tracking</text>
 <text x="545" y="408" text-anchor="middle" font-size="9" fill="white" opacity="0.93">Real-time Chat · Admin Dashboard</text>
 <rect x="28" y="92" width="198" height="100" rx="6" fill="#1B4F72" stroke="#0D3349" stroke-width="1.5"/>

@@ -4,18 +4,8 @@ from rest_framework.exceptions import PermissionDenied
 from .models import Notification
 from .serializers import NotificationSerializer
 
+# Personal notification feed for base.html's bell-badge poller — always scoped to the requesting user, never to all users, even for admins.
 class NotificationListCreateView(generics.ListCreateAPIView):
-    """Personal notification feed (used by base.html's bell-badge poller).
-
-    Always scoped to the requesting user — an earlier is_staff bypass
-    returned every user's notifications to any admin/staff account here,
-    which is what caused admins to see "random" notifications that weren't
-    theirs. The separate admin "Manage Notifications" tool
-    (notification_list_view below) is a distinct SSR feature with its own
-    explicit all-notifications view; it doesn't use this API, so there's no
-    legitimate reason for this endpoint to ever return anyone else's
-    notifications.
-    """
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -40,9 +30,7 @@ class NotificationDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance.delete()
 
 
-# ==========================================
 # Native Django Template / SSR Frontend Views
-# ==========================================
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages as django_messages
@@ -50,6 +38,7 @@ from django.contrib import messages as django_messages
 from users.models import CustomUser
 
 
+# User's notification list; admins additionally get POST actions to create/update/delete/bulk-delete.
 @login_required
 def notification_list_view(request):
     is_admin = request.user.role == 'admin' or request.user.is_staff

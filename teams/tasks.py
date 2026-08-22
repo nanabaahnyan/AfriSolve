@@ -4,11 +4,9 @@ from django.utils import timezone
 from .models import TeamInvitation
 
 
+# Expires past-due pending invites, then fails any 'forming' team left with none pending/accepted. Run hourly via Celery beat.
 @shared_task
 def expire_stale_invitations():
-    """Marks past-due pending invites 'expired', then marks any 'forming'
-    team with zero accepted invites and no pending ones left as 'failed'
-    (item 2) — run periodically via Celery beat, e.g. hourly."""
     from .views import _maybe_mark_team_failed
 
     stale = TeamInvitation.objects.filter(status='pending', expires_at__lt=timezone.now())

@@ -1,8 +1,25 @@
+from django.contrib.auth.password_validation import validate_password as django_validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import CustomUser
+from .forms import PASSWORD_COMPLEXITY_PATTERN
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 import random
+
+
+# Shared by every serializer that accepts a raw password — mirrors users/forms.py::RegisterForm.clean_password so the policy can't be bypassed by hitting the API instead of the web form.
+def validate_password_complexity(value):
+    if not PASSWORD_COMPLEXITY_PATTERN.match(value):
+        raise serializers.ValidationError(
+            "Password must be at least 8 characters and include an uppercase letter, "
+            "a lowercase letter, a number, and a special character."
+        )
+    try:
+        django_validate_password(value)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages)
+    return value
 
 class CustomUserSerializer(serializers.ModelSerializer):
     class Meta:
@@ -16,10 +33,11 @@ class CustomUserSerializer(serializers.ModelSerializer):
             'is_verified': {'read_only': True},
         }
 
+    def validate_password(self, value):
+        return validate_password_complexity(value)
+
+    # FR-01: only an existing admin/staff caller may grant the 'admin' role, else self-escalation risk.
     def validate_role(self, value):
-        # FR-01: only an existing admin/staff caller may grant the 'admin'
-        # role — otherwise this field could be used to self-escalate to
-        # Django staff access on registration or self-service profile edits.
         request = self.context.get('request')
         caller_is_admin = bool(
             request and request.user and request.user.is_authenticated
@@ -71,12 +89,8 @@ class CustomUserSerializer(serializers.ModelSerializer):
         instance.save()
         return instance
 
+# Safe-to-embed user subset for nesting in other serializers — never nest the full CustomUserSerializer here (endpoints are publicly readable).
 class PublicUserSerializer(serializers.ModelSerializer):
-    """Safe-to-embed subset of a user's fields for nesting inside other
-    serializers (problems, applications, messages, escrow agreements) —
-    Problem/Application endpoints are readable by any authenticated (or
-    anonymous, for the open board) user, so the full CustomUserSerializer
-    must never be nested here."""
     class Meta:
         model = CustomUser
         fields = ('id', 'username', 'role', 'is_verified', 'profile_image', 'first_name', 'last_name', 'github_url', 'linkedin_url')
@@ -121,3 +135,6 @@ class ChangePasswordSerializer(serializers.Serializer):
         if not user.check_password(value):
             raise serializers.ValidationError("Old password is not correct")
         return value
+
+    def validate_new_password(self, value):
+        return validate_password_complexity(value)

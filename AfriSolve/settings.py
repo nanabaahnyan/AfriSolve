@@ -23,9 +23,7 @@ mimetypes.add_type("application/javascript", ".js", True)
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# All secrets/config are read from .env via django-environ (see .env.example
-# for the full list of keys). No secret in this file has a real-value fallback
-# — copy .env.example to .env and fill it in for local development.
+# All secrets/config are read from .env via django-environ (see .env.example) — no secret here has a real-value fallback.
 env = environ.Env()
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -33,16 +31,16 @@ environ.Env.read_env(BASE_DIR / ".env")
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# Dev-only fallback so `manage.py` still runs out of the box before .env is
-# created; ALWAYS set DJANGO_SECRET_KEY in .env for anything beyond a throwaway
-# local run (NFR-07).
+# Dev-only fallback so manage.py runs before .env exists; ALWAYS set DJANGO_SECRET_KEY in .env beyond a throwaway local run (NFR-07).
 SECRET_KEY = env(
     "DJANGO_SECRET_KEY",
     default="django-insecure-jaqq(x++zadcot%#5@tnpl9vxzh3(7r*az(kj@jy23ow2u4wc!",
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = env.bool("DJANGO_DEBUG", default=True)
+# Fails safely closed if DJANGO_DEBUG is missing from the environment — local dev always sets
+# it explicitly in .env, so this default only matters for a misconfigured/incomplete deploy.
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
 
 ALLOWED_HOSTS = env.list(
     "DJANGO_ALLOWED_HOSTS", default=["testserver", "localhost", "127.0.0.1"]
@@ -52,8 +50,7 @@ ALLOWED_HOSTS = env.list(
 # Application definition
 
 INSTALLED_APPS = [
-    # Must be listed before django.contrib.staticfiles so `manage.py runserver`
-    # serves both HTTP and WebSocket traffic through the ASGI stack (FR-35).
+    # Must precede django.contrib.staticfiles so runserver serves both HTTP and WebSocket traffic via ASGI (FR-35).
     "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -73,8 +70,7 @@ INSTALLED_APPS = [
 
 ASGI_APPLICATION = "AfriSolve.asgi.application"
 
-# Real-time chat (FR-35). Falls back to an in-process layer for local dev;
-# set REDIS_URL in production (Render) to fan messages out across workers.
+# Real-time chat (FR-35); falls back to an in-process layer locally, set REDIS_URL in production to fan out across workers.
 _REDIS_URL = env("REDIS_URL", default=None)
 if _REDIS_URL:
     CHANNEL_LAYERS = {
@@ -173,11 +169,24 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 
 AUTH_USER_MODEL = "users.CustomUser"
 
+# Throttle rates use Django's default LocMemCache (fine for this single-process dev/demo
+# deployment); a multi-worker production deployment should switch CACHES to a shared backend
+# (e.g. django-redis, reusing the Redis instance already used for channels/Celery) so counters
+# are shared across processes instead of reset per-worker.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework.authentication.SessionAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",
+        "user": "300/min",
+        "login": "10/min",
+    },
 }
 
 LOGIN_URL = 'login'
@@ -191,21 +200,28 @@ CORS_ALLOWED_ORIGINS = [
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Production file storage (Cloudinary) — SRS 4.3 keeps local filesystem for
-# development and only switches to Cloudinary when it's actually configured.
+# Production file storage (Cloudinary, SRS 4.3) — stays local filesystem in dev until CLOUDINARY_URL is actually configured.
+# Django 6.0 dropped the legacy DEFAULT_FILE_STORAGE compat shim entirely, so the
+# STORAGES dict below is the only setting Django actually reads — setting
+# DEFAULT_FILE_STORAGE alone (as this used to) is silently ignored, which meant every
+# upload was landing on local disk regardless of CLOUDINARY_URL being configured.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
 CLOUDINARY_URL = env("CLOUDINARY_URL", default=None)
 if CLOUDINARY_URL:
     os.environ.setdefault("CLOUDINARY_URL", CLOUDINARY_URL)
     INSTALLED_APPS += ["cloudinary_storage", "cloudinary"]
-    DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
+    STORAGES["default"]["BACKEND"] = "cloudinary_storage.storage.MediaCloudinaryStorage"
     CLOUDINARY_STORAGE = {
         "CLOUD_NAME": env("CLOUDINARY_CLOUD_NAME", default=""),
         "API_KEY": env("CLOUDINARY_API_KEY", default=""),
         "API_SECRET": env("CLOUDINARY_API_SECRET", default=""),
     }
 
-# Email (FR-40). Defaults to printing emails to the console in development;
-# set these env vars in production to send through a real SMTP provider.
+# Email (FR-40) — defaults to console output in dev; set these env vars in production for real SMTP.
 if DEBUG and not env("EMAIL_HOST", default=""):
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 else:
@@ -217,11 +233,7 @@ else:
     EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="AfriSolve Hub <no-reply@afrisolve.hub>")
 
-# Paystack (4.2). A `sk_test_mock_*` secret key drives the built-in mock
-# verification/transfer flow used when no real key is set (see
-# problems/paystack.py). Put real sk_live_/pk_live_ keys in .env under these
-# same names to go live — just be aware a Paystack "Starter Business" tier
-# account blocks third-party payouts (Transfer API) until verified further.
+# Paystack (4.2) — sk_test_mock_* drives the built-in mock flow (see problems/paystack.py); a Starter Business account blocks the Transfer API until verified further.
 PAYSTACK_SECRET_KEY = env("PAYSTACK_TEST_SECRET_KEY", default="sk_test_mock_afrisolve_secret_key_9999")
 PAYSTACK_PUBLIC_KEY = env("PAYSTACK_TEST_PUBLIC_KEY", default="pk_test_afrisolve_mock_public_key_8888")
 PAYSTACK_WEBHOOK_SECRET = env("PAYSTACK_WEBHOOK_SECRET", default=PAYSTACK_SECRET_KEY)
@@ -239,8 +251,7 @@ ABSTRACT_EMAIL_API_URL = env(
 GITHUB_ADMIN_ACCOUNT = env("GITHUB_ADMIN_ACCOUNT", default="")
 GITHUB_ADMIN_TOKEN = env("GITHUB_ADMIN_TOKEN", default="")
 
-# Celery (item 3's background GitHub sync, item 2's invite-expiry task). Reuses
-# the same Redis instance already configured above for channel layers.
+# Celery (item 3's GitHub sync, item 2's invite-expiry task) — reuses the same Redis instance configured above for channel layers.
 CELERY_BROKER_URL = _REDIS_URL or "redis://localhost:6379/0"
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ["json"]
@@ -254,10 +265,7 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-# Session lifetime. Django's own defaults are a 2-week cookie that survives
-# closing the browser — for an app with an admin panel and escrow payments,
-# that's too long-lived. Closing the browser now ends the session, and even
-# a browser left open hard-expires after 8 hours.
+# Session lifetime — Django's 2-week default is too long-lived for an app with escrow payments; browser-close ends it, hard cap 8 hours.
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_AGE = 8 * 60 * 60
 

@@ -17,8 +17,8 @@ class ProblemSerializer(serializers.ModelSerializer):
     def get_current_progress(self, obj):
         return obj.current_progress
 
+    # Name of the team the assigned developer belongs to, if any.
     def get_assigned_team_name(self, obj):
-        """Return the name of the team the assigned developer belongs to (if any)."""
         if not obj.assigned_developer:
             return None
         from teams.models import TeamMembership
@@ -85,10 +85,7 @@ class EscrowSerializer(serializers.ModelSerializer):
     problem_details = ProblemSerializer(source='problem', read_only=True)
     transactions = EscrowTransactionSerializer(many=True, read_only=True)
     remaining_available = serializers.SerializerMethodField()
-    # amount_funded/amount_released are @property on the model (always summed
-    # live from EscrowTransaction rows, not stored fields) — fields='__all__'
-    # only auto-includes real model fields, so these need explicit declaration
-    # to still appear in the API output, same as remaining_available above.
+    # amount_funded/amount_released are @property on the model, not real fields — must be declared explicitly to appear in output.
     amount_funded = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     amount_released = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 

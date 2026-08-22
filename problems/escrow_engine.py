@@ -1,8 +1,4 @@
-"""Item 4: escrow release math and money-movement, kept out of views.py so
-the Decimal/rounding logic has one home. All monetary math uses Decimal with
-ROUND_HALF_UP, per the requirement that released amounts round consistently
-to the nearest pesewa and never exceed what's actually funded.
-"""
+# Escrow release math and money-movement (item 4); all monetary math uses Decimal + ROUND_HALF_UP, kept out of views.py.
 
 import decimal
 
@@ -22,16 +18,8 @@ def _admin_users():
     return CustomUser.objects.filter(role='admin')
 
 
+# Releases this milestone's proportional escrow share; flags 'awaiting_topup' instead of over-releasing beyond remaining_available(). Returns (released, message).
 def release_milestone(milestone):
-    """Attempts to release this milestone's proportional share of the escrow
-    to the assigned developer. Never releases more than
-    escrow.remaining_available() — if the milestone's share exceeds that
-    (e.g. only 70% was funded and this pushes past it), the milestone and
-    escrow are both flagged 'awaiting_topup' instead, per the "never release
-    more than what's actually in escrow" requirement.
-
-    Returns (released: bool, message: str).
-    """
     problem = milestone.problem
     escrow = getattr(problem, 'escrow', None)
     if not escrow:
@@ -40,10 +28,7 @@ def release_milestone(milestone):
     release_amount = _round(escrow.agreed_cost * milestone.percentage_weight / decimal.Decimal('100'))
 
     if release_amount <= 0:
-        # A 0%-weight milestone (e.g. the auto-created kickoff/repo-setup
-        # checkpoint) has nothing to release. Confirming it moves no money
-        # and must never trigger a real Paystack transfer of nothing, nor
-        # count toward "all milestones confirmed -> project complete" below.
+        # 0%-weight milestone (e.g. auto-created kickoff) — nothing to release, must never trigger a transfer of nothing.
         return True, "This milestone carries 0% weight — nothing to release."
 
     if release_amount > escrow.remaining_available():
@@ -92,10 +77,7 @@ def release_milestone(milestone):
     net = escrow.net_payout(release_amount)
     result = transfer_funds(recipient, net, f"Milestone '{milestone.title}' release for '{problem.title}'")
     if not result.get('status'):
-        # A real Paystack Transfer failure (bad recipient, insufficient
-        # platform balance, API error, etc.) must never leave the milestone
-        # silently stuck on whatever status it happened to have going in —
-        # that's invisible to everyone and nothing will ever retry it again.
+        # A real transfer failure must never leave the milestone silently stuck — invisible to everyone, nothing would ever retry it.
         failure_message = result.get('message', 'Transfer failed.')
         milestone.status = 'transfer_failed'
         milestone.save(update_fields=['status'])
@@ -125,13 +107,7 @@ def release_milestone(milestone):
     milestone.status = 'confirmed'
     milestone.save(update_fields=['status'])
 
-    # Milestones are proposed piecemeal by the developer (not pre-defined to
-    # total 100% upfront), so "no non-terminal milestones remain" does NOT
-    # mean the project is done — it can just mean only 25% of the work has
-    # been proposed as milestones *so far*, all of which happen to be
-    # confirmed. The only correct completion signal is the confirmed
-    # weight actually reaching 100%, mirroring Problem.current_progress's
-    # own definition of progress (single source of truth for "done").
+    # Milestones are proposed piecemeal, not pre-defined to total 100% — completion means confirmed weight actually reaches 100%, mirroring Problem.current_progress.
     confirmed_weight = problem.milestones.filter(status='confirmed').aggregate(
         total=Sum('percentage_weight')
     )['total'] or decimal.Decimal('0')
@@ -157,9 +133,8 @@ def release_milestone(milestone):
     return True, f"Released {release_amount} GHS (net {net} GHS) to the developer."
 
 
+# After a top-up deposit, retries any milestones stuck in 'awaiting_topup' in order, until funds run out again.
 def attempt_pending_topup_releases(escrow):
-    """After a top-up deposit, retries any milestones stuck in
-    'awaiting_topup' in order, until funds run out again."""
     problem = escrow.problem
     blocked = problem.milestones.filter(status='awaiting_topup').order_by('order', 'id')
     for milestone in blocked:
@@ -171,11 +146,8 @@ def attempt_pending_topup_releases(escrow):
         escrow.save(update_fields=['status'])
 
 
+# Called after a developer saves payout details — retries every milestone they're waiting on so the unblocked payout releases immediately.
 def attempt_pending_payout_releases(user):
-    """Called right after a developer saves their payout details — retries
-    every milestone across every project they're waiting on, so the payout
-    they just unblocked (and any others) releases immediately instead of
-    waiting for someone else to happen to confirm another milestone later."""
     blocked = Milestone.objects.filter(
         status='awaiting_payout_details', problem__assigned_developer=user,
     ).select_related('problem').order_by('problem_id', 'order', 'id')
@@ -185,9 +157,8 @@ def attempt_pending_payout_releases(user):
         release_milestone(milestone)
 
 
+# Pays out (poster quit -> developer) or refunds (developer quit -> poster) the escrow's remaining un-released balance.
 def process_forfeiture(escrow, remaining):
-    """Pays out (poster quit -> developer) or refunds (developer quit ->
-    poster) the escrow's remaining un-released balance."""
     problem = escrow.problem
     quitting_party = escrow.forfeited_party
 
@@ -233,10 +204,8 @@ def process_forfeiture(escrow, remaining):
     return True, f"{payout} GHS transferred to {recipient.username}."
 
 
+# Used by check_escrows: releases whatever remains in a funded escrow whose 7-day review window expired without poster action.
 def auto_release_remaining(escrow):
-    """Used by the check_escrows management command: releases whatever
-    remains un-released in a funded escrow whose 7-day review window has
-    expired without poster action."""
     remaining = escrow.remaining_available()
     if remaining <= 0:
         escrow.status = 'completed'

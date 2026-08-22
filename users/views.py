@@ -7,25 +7,19 @@ from problems.models import Problem, Application
 from teams.models import Team
 from problems.serializers import ApplicationSerializer
 
+# Allows access to users who are either Django staff or have the 'admin' role.
 class IsAdminRoleUser(permissions.BasePermission):
-    """Allows access to users who are either Django staff or have the 'admin' role."""
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and (request.user.role == 'admin' or request.user.is_staff))
 
 
-# ==========================================
-# Email verification (item 6, replaces Ghana Card KYC)
-# ==========================================
+# Email verification (replaces Ghana Card KYC)
 EMAIL_VERIFY_SALT = "email-verify"
 EMAIL_VERIFY_MAX_AGE = 24 * 60 * 60  # 24 hours
 
 
+# Sends the verification link by branded email directly, bypassing notify() since verification isn't an optional notification a user can suppress.
 def send_verification_email(user, request):
-    """Sends the verification link as a branded HTML email (with a plain-text
-    fallback for clients that don't render HTML) rather than the notify()
-    helper — notify() skips email when the user has email_notifications=False,
-    but verification is not an optional notification the user can opt out of
-    and still expect to verify."""
     import logging
     from email.utils import parseaddr
 
@@ -67,16 +61,11 @@ def send_verification_email(user, request):
     try:
         email.send(fail_silently=False)
     except Exception:
-        # Registration must still succeed even if the mail server is down —
-        # but the failure has to be visible somewhere, not swallowed like
-        # fail_silently=True used to do (that's what made a dead SMTP
-        # connection indistinguishable from a successfully sent email).
+        # Log rather than fail_silently, so registration still succeeds but a dead mail server is visible.
         logger.exception("Failed to send verification email to %s (user_id=%s)", user.email, user.id)
 
+# Account is created immediately (unverified); no identity check blocks registration.
 class RegisterView(generics.CreateAPIView):
-    """Item 6: no identity verification blocks registration anymore — the
-    account is created immediately (unverified) and a signed email
-    verification link is sent. See send_verification_email below."""
     queryset = CustomUser.objects.all()
     permission_classes = (AllowAny,)
     serializer_class = CustomUserSerializer
@@ -110,11 +99,15 @@ class DashboardStatsView(views.APIView):
         }
         return Response(stats)
 
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
 
+# Tighter throttle than the API default (settings.py DEFAULT_THROTTLE_RATES['login']) — this is the brute-force-guessable endpoint.
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
 
 class ProfileUpdateView(generics.RetrieveUpdateAPIView):
     serializer_class = CustomUserSerializer
@@ -145,9 +138,7 @@ class DeactivateAccountView(views.APIView):
         return Response({"message": "Account deactivated"}, status=status.HTTP_200_OK)
 
 
-# ==========================================
 # Native Django Template / SSR Frontend Views
-# ==========================================
 
 import random
 from django.shortcuts import render, redirect, get_object_or_404
@@ -203,28 +194,31 @@ def login_view(request):
         return redirect("dashboard")
 
     from django.utils.http import url_has_allowed_host_and_scheme
+    from AfriSolve.mixins import is_login_rate_limited, record_failed_login, clear_failed_logins
 
     next_url = request.POST.get("next") or request.GET.get("next", "")
 
     if request.method == "POST":
+        if is_login_rate_limited(request):
+            messages.error(request, "Too many failed login attempts. Please try again in 15 minutes.")
+            return render(request, "login.html", {"form": LoginForm(), "next": next_url})
         form = LoginForm(request.POST)
         if form.is_valid():
             username = form.cleaned_data["username"]
             password = form.cleaned_data["password"]
             user = auth.authenticate(request, username=username, password=password)
             if user is not None:
+                clear_failed_logins(request)
                 auth.login(request, user)
                 messages.success(request, f"Welcome back, {user.username}!")
-                # Honor `next` (e.g. the login_required redirect from an
-                # emailed verification link) so logging in doesn't strand
-                # the user on the dashboard instead of finishing what they
-                # clicked through for.
+                # Honor `next` so login doesn't strand the user after clicking an emailed verification link.
                 if next_url and url_has_allowed_host_and_scheme(
                     next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
                 ):
                     return redirect(next_url)
                 return redirect("dashboard")
             else:
+                record_failed_login(request)
                 messages.error(request, "Invalid username or password.")
     else:
         form = LoginForm()
@@ -244,7 +238,6 @@ def register_view(request):
         if form.is_valid():
             user = form.save(commit=False)
 
-            # Generate username if not provided
             if not user.username:
                 first = form.cleaned_data.get('first_name', '').lower()
                 last = form.cleaned_data.get('last_name', '').lower()
@@ -252,14 +245,12 @@ def register_view(request):
                 base_username = f"{first}_{last}" if first and last else "user"
                 username = f"{base_username}_{random_num}"
 
-                # Ensure uniqueness
                 while CustomUser.objects.filter(username=username).exists():
                     random_num = random.randint(1000, 9999)
                     username = f"{base_username}_{random_num}"
 
                 user.username = username
 
-            # Set password securely
             user.set_password(form.cleaned_data["password"])
             user.is_staff = (user.role == "admin")
             user.save()
@@ -331,11 +322,10 @@ def resend_verification_view(request):
     return redirect("dashboard")
 
 
+# Marks the dashboard onboarding tour as seen so it never shows again for this user.
 @login_required
 @require_POST
 def complete_dashboard_tour_view(request):
-    """Called when a developer/poster finishes or skips the dashboard
-    onboarding tour — marks it seen so it never shows again for this user."""
     from django.http import JsonResponse
 
     if not request.user.has_seen_dashboard_tour:
@@ -356,21 +346,15 @@ def dashboard_view(request):
     is_developer = user.role == "developer"
 
     if is_admin:
-        # The numeric summary cards (total users/problems/teams/escrows,
-        # completion rate, etc.) are populated live via the item 7 analytics
-        # AJAX endpoint (problems.analytics_views). Proposals, escrows, and
-        # region breakdowns each have their own dedicated admin page now, so
-        # this view no longer needs to load that data for the dashboard.
+        # Admin summary cards are populated live via the analytics AJAX endpoint (problems.analytics_views), not loaded here.
         context = {
             "is_admin": True
         }
     elif is_developer:
-        # Developer views
         assigned_problems = Problem.objects.filter(assigned_developer=user).order_by('-created_at')
         teams = Team.objects.filter(memberships__developer=user).distinct().order_by('-created_at')
         invitations = TeamInvitation.objects.filter(invitee=user, status='pending').order_by('-invited_at')
-        
-        # Calculate stats for developer
+
         total = assigned_problems.count()
         completed = assigned_problems.filter(status='completed').count()
         in_progress = assigned_problems.filter(status__in=['assigned', 'in_progress']).count()
@@ -382,8 +366,7 @@ def dashboard_view(request):
         performance_score = round((completion_rate * 0.6) + (avg_progress * 0.4))
         stars = max(1, min(5, round(performance_score / 20)))
         
-        # Performance summary shown on the developer dashboard, based on
-        # completion rate + average progress across assigned projects.
+        # Performance note based on completion rate + average progress across assigned projects.
         if total == 0:
             performance_note = {
                 "title": "Get started",
@@ -425,7 +408,6 @@ def dashboard_view(request):
             "show_tour": not user.has_seen_dashboard_tour,
         }
     else:
-        # Poster views
         problems = Problem.objects.filter(poster=user).order_by('-created_at')
         completed = problems.filter(status='completed')
         in_development = problems.filter(status__in=['assigned', 'in_progress'])
@@ -537,7 +519,6 @@ def settings_view(request):
 
             return redirect("settings")
 
-    # Render page
     settings_form = SettingsForm(instance=user)
 
     payout_providers = []
@@ -559,8 +540,7 @@ def user_detail_view(request, pk):
     is_admin_viewer = request.user.is_staff or request.user.role == 'admin'
     is_owner = request.user.id == target_user.id
 
-    # Settings: Public Profile Visibility — a user who's turned this off is
-    # only visible to themselves and admins, not to other posters/developers.
+    # A user with public_profile off is only visible to themselves and admins.
     if not target_user.public_profile and not is_owner and not is_admin_viewer:
         messages.error(request, "This profile is private.")
         return redirect('dashboard')
@@ -599,7 +579,6 @@ def user_detail_view(request, pk):
         messages.success(request, f"{target_user.username}'s account has been updated.")
         return redirect('user_profile_detail', pk=pk)
 
-    # Calculate stats for profile page
     assigned_problems = Problem.objects.filter(assigned_developer=target_user)
     completed_count = assigned_problems.filter(status='completed').count()
     active_count = assigned_problems.exclude(status='completed').count()
@@ -608,8 +587,7 @@ def user_detail_view(request, pk):
         "profile_user": target_user,
         "completed_count": completed_count,
         "active_count": active_count,
-        # Settings: Show Email Publicly — the owner and admins always see
-        # it; everyone else only sees it if the profile owner opted in.
+        # Owner/admins always see the email; others only if show_email is opted in.
         "can_view_email": target_user.show_email or is_owner or is_admin_viewer,
     }
     return render(request, "users/detail.html", context)

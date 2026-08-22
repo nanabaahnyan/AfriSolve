@@ -7,15 +7,8 @@ from django.template.loader import render_to_string
 from .models import Notification
 
 
+# Creates an in-app notification and mirrors it by email unless send_email=False (used for high-frequency events like chat messages, to avoid spamming).
 def notify(user, message, subject="AfriSolve Hub Notification", send_email=True):
-    """Create an in-app notification (FR-39) and, when the recipient has
-    opted in, mirror it by a professional branded email (FR-40) — subject,
-    greeting, body, sign-off, and a footer with AfriSolve's contact email.
-    No icons/emoji in either channel; the message text itself must stay
-    clean for that to hold.
-
-    send_email=False keeps this in-app only — used for high-frequency events
-    like chat messages, where an email per message would be spammy."""
     Notification.objects.create(user=user, message=message)
 
     if send_email and user.email and getattr(user, "email_notifications", True):

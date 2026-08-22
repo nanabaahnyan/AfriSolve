@@ -3,7 +3,7 @@
 ### Connecting Problem Posters with Skilled Developers across Ghana
 
 <b>Version:</b> <del>1.0</del> <ins>2.0 (Implementation Update)</ins> <br>
-<b>Date:</b> <del>June 15, 2026</del> <ins>August 12, 2026</ins><br>
+<b>Date:</b> <del>May 18, 2026</del> <ins>August 10, 2026</ins><br>
 <b>Github Repository link: </b> https://github.com/nanabaahnyan/AfriSolve/blob/main/Software_Requirement_Specification(SRS).md <br>
 
 > **Document Revision Notice (added in v2.0):** This document is a **redline**, not a rewrite. Every word of the original v1.0 specification is preserved exactly where it was. Text shown with a strikethrough (`~~like this~~` / <del>like this</del>) is the **original requirement that was superseded** during implementation. Text shown underlined (<ins>like this</ins>) is **what was actually built instead**. Immediately after most subsections you will find a short, clearly labeled **"Implementation Update"** note explaining what changed and why, or confirming "No changes — implemented as specified" where the original requirement held up exactly as written. A new **Section 8, Implementation Summary**, at the end of the document lists everything that was built beyond the original scope (GitHub repository sync, the analytics dashboard, custom admin tooling, live search, the icon system, and the professional email format) — capabilities the original v1.0 SRS did not anticipate.

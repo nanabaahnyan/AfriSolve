@@ -1,8 +1,4 @@
-"""Admin dashboard CRUD for Users (item 1).
-
-Soft-delete only: deleting a user sets is_deleted=True (and is_active=False)
-rather than removing the row, since problems/teams/escrows keep FKs to them.
-"""
+# Admin CRUD for Users — soft-delete only (is_deleted=True), since problems/teams/escrows keep FKs to the row.
 
 from django.contrib import messages
 from django.http import JsonResponse
@@ -81,6 +77,7 @@ def user_admin_update_view(request, pk):
     return render(request, "users/admin_form.html", {"form": form, "mode": "update", "target": target})
 
 
+# Also disbands any teams the target leads (cascades Team/memberships/invites only, never other members' accounts).
 @admin_required
 def user_admin_delete_view(request, pk):
     target = get_object_or_404(CustomUser, pk=pk, is_deleted=False)
@@ -89,10 +86,6 @@ def user_admin_delete_view(request, pk):
         from teams.models import Team
         from notifications.utils import notify
 
-        # A team can't function without its leader — deleting the leader's
-        # account disbands any team(s) they lead. This only removes the Team
-        # (and its TeamMembership/TeamInvitation rows via cascade); the other
-        # members' CustomUser accounts are never touched.
         led_teams = list(target.led_teams.all())
         for team in led_teams:
             other_members = [m.developer for m in team.memberships.exclude(developer=target)]

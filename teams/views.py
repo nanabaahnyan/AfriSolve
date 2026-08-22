@@ -12,8 +12,8 @@ TEAM_INVITE_SALT = "team-invite"
 TEAM_INVITE_MAX_AGE = 7 * 24 * 60 * 60  # 7 days, matches TeamInvitation.expires_at default
 
 
+# True if the user already belongs to an active team.
 def user_in_active_team(user):
-    """Return True if the user already belongs to an active team."""
     return TeamMembership.objects.filter(
         developer=user,
         team__status='active'
@@ -26,12 +26,8 @@ def _invite_urls(request, invitation):
     return accept, decline
 
 
+# Branded HTML invite (not the generic notify() helper, which is plain-text only); still creates the in-app Notification directly.
 def send_team_invite_email(invitation, accept_url, decline_url):
-    """Branded HTML invite (with Accept/Decline buttons) instead of routing
-    through the generic notify() helper, which only sends plain text — same
-    reasoning as send_verification_email in users/views.py. Still creates the
-    in-app Notification directly here so the dashboard's Pending Invitations
-    list keeps working."""
     from email.utils import parseaddr
 
     from django.conf import settings
@@ -76,14 +72,8 @@ def send_team_invite_email(invitation, accept_url, decline_url):
     email.send(fail_silently=True)
 
 
+# Shared by DRF/SSR creation paths; item 2: requires >=1 invitee, team starts 'forming' until first invite is accepted.
 def _create_team_with_invites(request, leader, name, description, member_usernames):
-    """Shared by the DRF and SSR creation paths. Returns (team, error_message).
-
-    Item 2: a team can no longer be created with zero members — at least one
-    valid invitee username is required. The Team is created immediately in
-    'forming' status with the leader attached; it only becomes 'active' once
-    at least one invite is accepted (see accept_invite below).
-    """
     if not leader.is_verified:
         return None, "You must verify your email address before creating a team."
 
@@ -125,10 +115,8 @@ def _create_team_with_invites(request, leader, name, description, member_usernam
     return team, None
 
 
+# Shared accept logic for the in-app endpoint and the email token link; flips team to 'active' on first acceptance, no admin approval.
 def accept_invite(invitation, request_user=None):
-    """Shared acceptance logic for the in-app respond endpoint and the
-    email token link. Creates the membership and, on the team's first
-    acceptance, flips it to 'active' — no admin approval step."""
     invitee = invitation.invitee
     if not invitee.is_verified:
         return False, "You must verify your email address before joining a team."
@@ -165,9 +153,8 @@ def decline_invite(invitation):
     _maybe_mark_team_failed(invitation.team)
 
 
+# Marks a stuck 'forming' team (no accepts, no pending invites left) as failed.
 def _maybe_mark_team_failed(team):
-    """If a forming team has no pending invites left and nobody has
-    accepted, mark it failed rather than leaving it stuck forever."""
     if team.status != 'forming':
         return
     if team.accepted_invite_count() >= 1:
@@ -227,8 +214,8 @@ class TeamDetailView(generics.RetrieveUpdateAPIView):
         serializer.save()
 
 
+# Developer accepts or declines a team invitation from inside the app.
 class TeamInvitationResponseView(views.APIView):
-    """Developer accepts or declines a team invitation from inside the app."""
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, pk):
@@ -258,8 +245,8 @@ class TeamInvitationResponseView(views.APIView):
         return Response(TeamInvitationSerializer(invitation).data)
 
 
+# Lists pending invitations for the logged-in developer.
 class MyInvitationsView(generics.ListAPIView):
-    """List all pending invitations for the logged-in developer."""
     serializer_class = TeamInvitationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -267,9 +254,7 @@ class MyInvitationsView(generics.ListAPIView):
         return TeamInvitation.objects.filter(invitee=self.request.user, status='pending').order_by('-invited_at')
 
 
-# ──────────────────────────────────────────────
 # Template (SSR) Views
-# ──────────────────────────────────────────────
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages

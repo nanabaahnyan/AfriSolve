@@ -1,8 +1,4 @@
-"""Item 3: forks a developer's submitted-milestone repo into the platform's
-admin-controlled GitHub account, and re-syncs that fork with the developer's
-latest commits on every subsequent submission. Forking (not mirroring) is
-used because it's a single REST call, preserves commit history/attribution,
-and needs no local git/disk operations on the server."""
+# Item 3: forks a submitted milestone's repo into the admin GitHub account, re-syncing on later submissions (fork, not mirror — one REST call, no local git needed).
 
 import re
 
@@ -28,20 +24,8 @@ def parse_owner_repo(github_repo_url):
     return match.group('owner'), match.group('repo')
 
 
+# Forks {owner}/{repo} into GITHUB_ADMIN_ACCOUNT (or re-syncs via merge-upstream if already forked); raises GitHubSyncError only when no admin-side copy exists at all.
 def fork_repo_for_admin(github_repo_url, timeout=15):
-    """Forks {owner}/{repo} into settings.GITHUB_ADMIN_ACCOUNT if not already
-    forked, then pulls the developer's latest commits into that fork via
-    GitHub's merge-upstream API — so every submission re-syncs the admin's
-    copy with what the developer just pushed, not just a one-time snapshot
-    from the very first fork.
-
-    Returns the fork's html_url on success. Raises GitHubSyncError only for
-    failures that mean no admin-side copy exists at all (invalid/private
-    repo without access, rate limiting, network errors, missing token) —
-    a merge-upstream conflict on an already-existing fork is logged but does
-    not fail the sync, since the fork itself still has a working copy of
-    the code.
-    """
     token = settings.GITHUB_ADMIN_TOKEN
     if not token:
         raise GitHubSyncError("GITHUB_ADMIN_TOKEN is not configured — see .env.example.")
@@ -72,11 +56,7 @@ def fork_repo_for_admin(github_repo_url, timeout=15):
     if not fork_url or not fork_full_name:
         raise GitHubSyncError("GitHub did not return a fork URL in its response.")
 
-    # Pull the developer's latest commits into the fork's default branch.
-    # Idempotent/safe to call every time a milestone is submitted — GitHub
-    # reports back "already up to date" when there's nothing new to pull,
-    # and a merge conflict here doesn't invalidate the fork that already
-    # exists, so it's logged rather than raised.
+    # Pull latest commits into the fork; a merge conflict here is logged, not raised — the fork still has a working copy.
     try:
         sync_response = requests.post(
             f"https://api.github.com/repos/{fork_full_name}/merge-upstream",

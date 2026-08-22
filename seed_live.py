@@ -1,35 +1,4 @@
-"""
-LIVE-mode reseed of AfriSolve Hub, run after switching PAYSTACK_LIVE_SECRET_KEY/
-PAYSTACK_LIVE_PUBLIC_KEY in .env to real sk_live_/pk_live_ keys.
-
-Unlike seed_full_system.py (the earlier test-mode seed), this script does NOT
-fabricate any escrow deposit or milestone-release/payout — under live keys
-that would misrepresent real money movement. It only performs actions that
-are genuinely real and safe under live mode:
-  - Wipes all existing (test-mode) data.
-  - Creates the real admin account + 5 posters + 24 developers.
-  - Registers REAL Paystack transfer recipients for every developer (live
-    API calls — this just registers payout destination info, it does not
-    move money).
-  - Forms 3 teams via the real invite -> accept flow.
-  - Posts 14 real problems.
-  - Runs real applications + admin approvals for 3 team projects and 8 solo
-    projects (creates the real auto-generated kickoff milestone).
-  - Submits each kickoff milestone for real, which triggers a real GitHub
-    fork/sync via the configured GITHUB_ADMIN_TOKEN.
-
-Deliberately NOT done here (left for real usage through the actual UI):
-  - Escrow proposal/funding — a poster must really pay via Paystack Inline
-    checkout with a real card.
-  - Milestone confirm/release — an admin/poster must really confirm work,
-    which triggers a real Paystack Transfer to the developer.
-  - The "must finish before starting another" rule demo (it required
-    artificially marking a project 'completed' without a genuine payout,
-    which is inappropriate for a live dataset — the rule itself was already
-    verified working in an isolated test earlier this session).
-
-Run standalone (NOT against a live runserver): `pipenv run python -u seed_live.py`
-"""
+# LIVE-mode reseed (run after switching to real sk_live_/pk_live_ Paystack keys) — unlike seed_full_system.py this never fabricates an escrow deposit/release, only real-and-safe actions: wipe data, create users, register real Paystack payout recipients, form teams, post problems, run real applications/approvals, submit kickoff milestones (real GitHub sync). Escrow funding/release and the one-active-project rule demo are deliberately left for real UI usage. Run standalone: `pipenv run python -u seed_live.py`.
 import os
 import sys
 
@@ -62,9 +31,7 @@ assert settings.PAYSTACK_SECRET_KEY.startswith('sk_live_'), \
 log(f"Confirmed live secret key in use: {settings.PAYSTACK_SECRET_KEY[:12]}...")
 
 
-# ──────────────────────────────────────────────
 # Phase 0: wipe everything
-# ──────────────────────────────────────────────
 log("\n=== Phase 0: wiping existing data ===")
 log(f"Before: users={CustomUser.objects.count()} problems={Problem.objects.count()} teams={Team.objects.count()}")
 Problem.objects.all().delete()
@@ -74,9 +41,7 @@ CustomUser.objects.all().delete()
 log(f"After wipe: users={CustomUser.objects.count()} problems={Problem.objects.count()} teams={Team.objects.count()}")
 
 
-# ──────────────────────────────────────────────
 # Phase 1: users
-# ──────────────────────────────────────────────
 log("\n=== Phase 1: creating users ===")
 admin = CustomUser.objects.create_superuser(
     username="admin", email="kojoeze12321@gmail.com", password="Nanaba123@_#",
@@ -128,9 +93,7 @@ for i, (first, last) in enumerate(DEVELOPER_NAMES, start=1):
 log(f"Created {len(developers)} developers.")
 
 
-# ──────────────────────────────────────────────
 # Phase 2: REAL live Paystack payout recipients
-# ──────────────────────────────────────────────
 log("\n=== Phase 2: registering REAL live Paystack payout recipients ===")
 providers = list_mobile_money_providers()
 log(f"Live providers fetched: {providers}")
@@ -140,10 +103,7 @@ if not providers:
 payout_ok, payout_failed = 0, 0
 for idx, dev in enumerate(developers):
     provider = providers[idx % len(providers)]
-    # Placeholder Ghanaian-format numbers — these are NOT real developers'
-    # real phone numbers (this is seeded demo data), so resolve_account_number
-    # returning None here is expected; recipient creation still succeeds
-    # against Paystack's live API (same as the canary check confirmed).
+    # Placeholder numbers, not real developers' phones — resolve_account_number returning None here is expected; recipient creation still succeeds against Paystack's live API.
     account_number = f"055{1000000 + idx * 7 % 8999999:07d}"
     try:
         resolved_name = resolve_account_number(account_number, provider['code'])
@@ -164,9 +124,7 @@ for idx, dev in enumerate(developers):
 log(f"Live payout recipients registered for {payout_ok} developers ({payout_failed} failed).")
 
 
-# ──────────────────────────────────────────────
 # Phase 3: teams (real invite -> accept flow)
-# ──────────────────────────────────────────────
 log("\n=== Phase 3: forming teams ===")
 rf = RequestFactory()
 
@@ -197,9 +155,7 @@ solo_developers = [d for d in developers if not TeamMembership.objects.filter(te
 log(f"Solo developers remaining: {len(solo_developers)}")
 
 
-# ──────────────────────────────────────────────
 # Phase 4: post problems
-# ──────────────────────────────────────────────
 log("\n=== Phase 4: posting problems ===")
 PROBLEM_TEMPLATES = [
     ("Clinic Appointment Booking Platform", "Health & Environment", "Accra",
@@ -244,9 +200,7 @@ for i, (title, category, location, description) in enumerate(PROBLEM_TEMPLATES):
 log(f"Posted {len(problems)} problems.")
 
 
-# ──────────────────────────────────────────────
 # Phase 5 + 6: real applications + admin approvals
-# ──────────────────────────────────────────────
 log("\n=== Phase 5+6: applications + approvals (team then solo) ===")
 client = Client()
 
@@ -290,9 +244,7 @@ for dev, problem in solo_assignment_map:
     log(f"  {dev.username} -> '{problem.title}': approve status={resp.status_code}, problem.status={problem.status}")
 
 
-# ──────────────────────────────────────────────
 # Phase 7: submit kickoff milestone (real GitHub fork/sync), chat — NO escrow
-# ──────────────────────────────────────────────
 log("\n=== Phase 7: kickoff milestone submission (real GitHub sync) + chat ===")
 
 def submit_milestone(problem, milestone, actor, note):
@@ -329,9 +281,7 @@ for problem in assigned_problems:
         f"then the poster pays for real via Paystack checkout.")
 
 
-# ──────────────────────────────────────────────
 # Final report
-# ──────────────────────────────────────────────
 log("\n=== FINAL COUNTS ===")
 log(f"Users: {CustomUser.objects.count()} (admin=1, posters={CustomUser.objects.filter(role='poster').count()}, "
     f"developers={CustomUser.objects.filter(role='developer').count()})")

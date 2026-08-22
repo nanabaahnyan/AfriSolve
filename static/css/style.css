@@ -334,6 +334,29 @@ textarea.form-control {
     min-height: 120px;
 }
 
+/* Native <input type="file"> renders its "Choose file" button from the browser's own UA
+   shadow DOM — plain color/background-color on .form-control never reaches it, so it stayed
+   a light-gray OS button even in dark mode. ::file-selector-button (and the older WebKit
+   equivalent) is the only way to theme it. */
+input[type="file"].form-control::file-selector-button,
+input[type="file"].form-control::-webkit-file-upload-button {
+    padding: 0.5rem 0.9rem;
+    margin-right: 0.75rem;
+    font-size: 0.9rem;
+    color: var(--text);
+    background-color: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+input[type="file"].form-control::file-selector-button:hover,
+input[type="file"].form-control::-webkit-file-upload-button:hover {
+    background-color: var(--primary);
+    color: #fff;
+}
+
 /* Live-search inputs (users/problems admin lists, public problems board) —
    fully rounded "pill" shape with a leading icon, wider and taller than a
    standard form control so it reads as the primary way to filter the page. */

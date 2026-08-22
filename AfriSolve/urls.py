@@ -1,19 +1,4 @@
-"""
-URL configuration for AfriSolve project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.0/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
+# Root URL configuration for the AfriSolve project.
 
 from django.contrib import admin
 from django.http import Http404
@@ -27,10 +12,8 @@ from users.views import (
 )
 
 
+# Blocks direct URL access to anything under media/private/.
 def _deny_private_media(request, path):
-    """Defensive block on media/private/ — historically held Ghana Card
-    images (removed in item 6), kept as a guard against ever serving
-    anything under this path directly as a static file."""
     raise Http404()
 
 

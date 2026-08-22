@@ -21,17 +21,8 @@ PASSWORD_COMPLEXITY_PATTERN = re.compile(
 )
 
 
+# AbstractAPI email reputation check at registration; soft-fails (valid=True) on any API error so a third-party outage never blocks signup.
 def check_email_deliverability(email):
-    """Item 8: AbstractAPI email reputation check, run at registration
-    before the verification email (item 6) is sent, to reject obviously
-    fake/disposable/undeliverable addresses immediately rather than sending
-    a link that will bounce.
-
-    Soft-fails (returns valid=True) on any API error/timeout/missing key —
-    blocking registration because a third-party API is down would be worse
-    than an occasional bad email getting through; the signed verification
-    link still confirms real ownership afterwards.
-    """
     api_key = getattr(settings, 'ABSTRACT_EMAIL_API_KEY', '')
     api_url = getattr(settings, 'ABSTRACT_EMAIL_API_URL', '')
     if not api_key:
@@ -47,11 +38,7 @@ def check_email_deliverability(email):
         logger.warning("AbstractAPI email reputation check failed for %s: %s", email, exc)
         return True, None
 
-    # Actual AbstractAPI email-reputation response shape (verified against
-    # the live API — nested under email_deliverability/email_quality, not
-    # the flat top-level keys some docs/examples suggest):
-    # {"email_deliverability": {"status": "deliverable"|"undeliverable"|...},
-    #  "email_quality": {"is_disposable": bool, ...}, ...}
+    # Response is nested under email_deliverability/email_quality (verified live, not the flat shape some docs suggest).
     if data.get('email_deliverability', {}).get('status') == 'undeliverable':
         return False, "This email address appears to be undeliverable. Please use a different email."
     if data.get('email_quality', {}).get('is_disposable'):
@@ -96,9 +83,7 @@ class RegisterForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['username'].required = False
         self.fields['profile_image'].required = False
-        # FR-01: public registration may only self-select Poster or Developer.
-        # The 'admin' choice is restricted to this ChoiceField's valid set so a
-        # crafted POST (role=admin) is rejected by Django's own validation.
+        # FR-01: restricts choices to Poster/Developer so a crafted POST (role=admin) is rejected by Django's own validation.
         self.fields['role'].choices = [
             c for c in CustomUser.ROLE_CHOICES if c[0] != 'admin'
         ]
@@ -154,8 +139,8 @@ class ProfileForm(forms.ModelForm):
             'linkedin_url': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://linkedin.com/in/username'}),
         }
 
+# Admin-only: manually create a user account (item 1).
 class UserAdminCreateForm(forms.ModelForm):
-    """Admin-only: manually create a user account (item 1)."""
     password = forms.CharField(
         widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': 'Set a password'})
     )
@@ -197,8 +182,8 @@ class UserAdminCreateForm(forms.ModelForm):
         return user
 
 
+# Admin-only: edit profile fields, role, active/suspended status (item 1).
 class UserAdminUpdateForm(forms.ModelForm):
-    """Admin-only: edit profile fields, role, active/suspended status (item 1)."""
     class Meta:
         model = CustomUser
         fields = ['username', 'first_name', 'last_name', 'email', 'role', 'is_active', 'is_verified']

@@ -4,12 +4,9 @@ from django.dispatch import receiver
 from .models import Message
 
 
+# Pushes every newly-created Message (user or SYSTEM:) over its WebSocket group so no call site has to remember to broadcast manually.
 @receiver(post_save, sender=Message)
 def broadcast_new_message(sender, instance, created, **kwargs):
-    """Push newly-created chat messages out over the WebSocket group (FR-35),
-    covering both user-sent messages and the SYSTEM: messages posted by the
-    escrow views, so every code path that creates a Message stays real-time
-    without having to remember to broadcast at each call site."""
     if not created:
         return
 
@@ -36,10 +33,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
             },
         )
     except Exception:
-        # A broker hiccup (e.g. Redis briefly unreachable) must never turn a
-        # normal message save into a 500 — the message is already persisted;
-        # only the live push is skipped, same degrade-gracefully pattern as
-        # the GitHub sync task enqueue in problems/views.py.
+        # Broker hiccup must never 500 the save — message is already persisted, only the live push is skipped.
         import logging
         logging.getLogger(__name__).warning(
             "Could not broadcast chat message %s over WebSocket (channel layer unavailable).",
