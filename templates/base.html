@@ -164,6 +164,28 @@
 
             <div class="sidebar-resize-handle" id="sidebar-resize-handle"></div>
         </aside>
+        <script>
+            // Restore the sidebar's own scroll position across full page loads, so navigating to a link
+            // further down the nav (e.g. an Admin section item) doesn't visually reset it to the top.
+            (function () {
+                var sidebar = document.getElementById('sidebar');
+                if (!sidebar) return;
+                var key = 'afrisolve-sidebar-scroll';
+                var saved = sessionStorage.getItem(key);
+                if (saved !== null) {
+                    sidebar.scrollTop = parseInt(saved, 10) || 0;
+                }
+                sidebar.addEventListener('scroll', function () {
+                    sessionStorage.setItem(key, sidebar.scrollTop);
+                });
+                // Belt-and-suspenders: capture it on click too, in case navigation fires before a debounced scroll event would.
+                sidebar.addEventListener('click', function (e) {
+                    if (e.target.closest('a')) {
+                        sessionStorage.setItem(key, sidebar.scrollTop);
+                    }
+                });
+            })();
+        </script>
 
         <div class="app-main">
 {% else %}

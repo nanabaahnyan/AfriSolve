@@ -4,8 +4,8 @@
 <div class="page-container" style="padding-top:2rem;padding-bottom:3rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
     <div>
-      <h1 class="section-title" style="margin-bottom:0.4rem;">Milestones Awaiting My Confirmation</h1>
-      <p style="color:var(--text-muted);font-size:0.95rem;">{{ milestones.count }} milestone{{ milestones.count|pluralize }} across your projects need action</p>
+      <h1 class="section-title" style="margin-bottom:0.4rem;">{% if is_admin_viewer %}Milestones Awaiting Confirmation{% else %}Milestones Awaiting My Confirmation{% endif %}</h1>
+      <p style="color:var(--text-muted);font-size:0.95rem;">{{ milestones.count }} milestone{{ milestones.count|pluralize }} {% if is_admin_viewer %}across all projects{% else %}across your projects{% endif %} need action</p>
     </div>
     <a href="{% url 'dashboard' %}" class="btn btn-secondary">← Back to Dashboard</a>
   </div>
@@ -24,18 +24,26 @@
       <div>
         <p style="color:var(--text-muted);font-size:0.8rem;margin-bottom:0.25rem;">
           <a href="{% url 'problems:chat' m.problem.id %}" style="color:var(--primary);text-decoration:none;">{{ m.problem.title }}</a>
+          {% if is_admin_viewer %}<span style="color:var(--text-muted);">· posted by @{{ m.problem.poster.username }}</span>{% endif %}
         </p>
         <h3 style="font-size:1.1rem;margin-bottom:0.35rem;">{{ m.title }}</h3>
         <span class="badge badge-open">{{ m.percentage_weight }}% of project</span>
         <span class="badge {% if m.status == 'submitted' %}badge-assigned{% else %}badge-warning{% endif %}"
           {% if m.status == 'transfer_failed' %}style="background:var(--danger-bg);color:var(--danger);"{% endif %}>{{ m.get_status_display }}</span>
         {% if m.proposed_by %}<span style="font-size:0.75rem;color:var(--text-muted);">Proposed by @{{ m.proposed_by.username }}</span>{% endif %}
+        {% if m.github_sync_status != 'not_synced' %}
+          <span class="badge {% if m.github_sync_status == 'synced' %}badge-completed{% elif m.github_sync_status == 'failed' %}badge-warning{% else %}badge-open{% endif %}"
+            {% if m.github_sync_status == 'failed' %}style="background:var(--danger-bg);color:var(--danger);" title="{{ m.github_sync_error }}"{% endif %}>
+            GitHub: {{ m.get_github_sync_status_display }}
+          </span>
+        {% endif %}
       </div>
       <a href="{% url 'problems:milestones' m.problem.id %}" class="btn btn-secondary" style="padding:0.4rem 1rem;font-size:0.85rem;">View All Milestones →</a>
     </div>
 
     {% if m.note %}<p style="color:var(--text-muted);font-size:0.85rem;margin-top:0.75rem;">{{ m.note }}</p>{% endif %}
     {% if m.attachment %}<a href="{{ m.attachment.url }}" target="_blank" style="font-size:0.8rem;color:var(--primary);display:inline-block;margin-top:0.5rem;"><i data-lucide="paperclip" style="width:13px;height:13px;vertical-align:-2px;" aria-hidden="true"></i> View attachment</a>{% endif %}
+    {% if m.github_sync_status == 'failed' %}<p style="color:var(--danger);font-size:0.8rem;margin-top:0.5rem;">GitHub sync failed — the code was not pulled into the admin's fork: {{ m.github_sync_error }}</p>{% endif %}
 
     {% if m.status == 'submitted' %}
     <div style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;display:flex;gap:0.75rem;flex-wrap:wrap;align-items:flex-start;">

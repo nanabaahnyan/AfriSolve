@@ -1349,20 +1349,25 @@ def poster_funding_list_view(request):
 
 
 @login_required
-# Every milestone across a poster's projects actually waiting on them: submitted, stuck awaiting top-up, or a retryable failed payout.
+# Every milestone actually waiting on a confirmation decision: submitted, stuck awaiting top-up, or a retryable failed payout.
+# Posters see only their own projects; admins/staff can also confirm on any poster's behalf, so they see every project's milestones.
 def poster_pending_milestones_view(request):
     user = request.user
-    if user.role != 'poster' and not user.is_staff:
+    is_admin_viewer = user.is_staff or user.role == 'admin'
+    if user.role != 'poster' and not is_admin_viewer:
         django_messages.error(request, "This page is for problem posters.")
         return redirect('dashboard')
 
     milestones = Milestone.objects.filter(
-        problem__poster=user,
         status__in=['submitted', 'awaiting_topup', 'transfer_failed'],
-    ).select_related('problem').order_by('problem__title', 'order')
+    )
+    if not is_admin_viewer:
+        milestones = milestones.filter(problem__poster=user)
+    milestones = milestones.select_related('problem', 'problem__poster').order_by('problem__title', 'order')
 
     return render(request, 'problems/poster_pending_milestones.html', {
         'milestones': milestones,
+        'is_admin_viewer': is_admin_viewer,
     })
 
 
