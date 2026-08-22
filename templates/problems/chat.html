@@ -116,6 +116,12 @@
           <i data-lucide="banknote" style="width:14px;height:14px;" aria-hidden="true"></i> Escrow Panel <i id="escrow-toggle-chevron" data-lucide="chevron-up" style="width:14px;height:14px;" aria-hidden="true"></i>
         </button>
         {% endif %}
+        {% if problem.assigned_developer %}
+        <button onclick="toggleRatings()" id="ratings-toggle-btn"
+          style="background:var(--bg-secondary);border:1px solid var(--border);color:var(--text-secondary);font-size:0.75rem;font-weight:500;padding:0.4rem 0.8rem;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:0.35rem;">
+          <i data-lucide="star" style="width:14px;height:14px;" aria-hidden="true"></i> Ratings <i id="ratings-toggle-chevron" data-lucide="chevron-down" style="width:14px;height:14px;" aria-hidden="true"></i>
+        </button>
+        {% endif %}
       </div>
     </div>
 
@@ -263,6 +269,80 @@
       </div>
       {% endif %}
     </div>
+
+    <!-- Ratings Panel -->
+    {% if problem.assigned_developer %}
+    <div id="ratings-panel" style="flex-shrink:0;display:none;background:var(--card-bg);border-bottom:1px solid var(--border);padding:1.25rem 2rem;">
+      {% if is_poster %}
+        <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:0.9rem;">Rate the {% if ratable_developers|length > 1 %}Team{% else %}Developer{% endif %}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:1rem;">
+          {% for entry in ratable_developers %}
+          <div class="rating-card" data-dev-id="{{ entry.user.id }}"
+            style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:4px;padding:1rem;min-width:260px;flex:1;">
+            <div style="font-weight:600;font-size:0.875rem;color:var(--text-primary);margin-bottom:0.5rem;">
+              {{ entry.user.username }} {% include "partials/verified_badge.html" with badge_user=entry.user %}
+              {% if entry.user.id == team_info.team_lead_id %}<span style="font-size:0.65rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-left:0.3rem;">Lead</span>{% endif %}
+            </div>
+            <div class="star-input" style="display:flex;gap:0.2rem;margin-bottom:0.6rem;">
+              {% for i in "12345" %}
+              <i data-lucide="star" data-value="{{ i }}"
+                 onclick="setStarValue(this, {{ i }})"
+                 style="width:1.5rem;height:1.5rem;cursor:pointer;color:{% if entry.rating and entry.rating.score >= i|add:0 %}var(--warning){% else %}var(--border){% endif %};{% if entry.rating and entry.rating.score >= i|add:0 %}fill:var(--warning);{% endif %}"
+                 aria-hidden="true"></i>
+              {% endfor %}
+            </div>
+            <input type="hidden" class="rating-score-input" value="{{ entry.rating.score|default:0 }}">
+            <textarea class="form-control rating-comment-input" rows="2" placeholder="Optional comment about their work..."
+              style="font-size:0.8rem;margin-bottom:0.6rem;resize:vertical;">{{ entry.rating.comment|default:"" }}</textarea>
+            <button onclick="submitRating({{ entry.user.id }})" class="btn btn-primary" style="font-size:0.75rem;padding:0.4rem 1rem;width:100%;">
+              {% if entry.rating %}Update Rating{% else %}Submit Rating{% endif %}
+            </button>
+            {% if entry.rating %}<div style="font-size:0.68rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;">Last rated {{ entry.rating.updated_at|date:"M j, Y" }}</div>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+
+      {% elif is_admin %}
+        <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:0.9rem;">Ratings on This Project</div>
+        {% if all_ratings %}
+        <div style="display:flex;flex-wrap:wrap;gap:1rem;">
+          {% for r in all_ratings %}
+          <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:4px;padding:1rem;min-width:260px;flex:1;">
+            <div style="font-weight:600;font-size:0.875rem;color:var(--text-primary);margin-bottom:0.4rem;">{{ r.developer.username }}</div>
+            <div style="display:flex;gap:0.15rem;margin-bottom:0.4rem;">
+              {% for i in "12345" %}
+              <i data-lucide="star" style="width:1.1rem;height:1.1rem;color:{% if r.score >= i|add:0 %}var(--warning){% else %}var(--border){% endif %};{% if r.score >= i|add:0 %}fill:var(--warning);{% endif %}" aria-hidden="true"></i>
+              {% endfor %}
+              <span style="font-size:0.78rem;color:var(--text-muted);margin-left:0.3rem;">{{ r.score }}/5</span>
+            </div>
+            {% if r.comment %}<p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.4rem;">&ldquo;{{ r.comment }}&rdquo;</p>{% endif %}
+            <div style="font-size:0.68rem;color:var(--text-muted);">By {{ r.poster.username }} &middot; {{ r.updated_at|date:"M j, Y" }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p style="font-size:0.82rem;color:var(--text-muted);">No ratings submitted yet for this project.</p>
+        {% endif %}
+
+      {% else %}
+        <div style="font-size:0.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:0.9rem;">Your Rating on This Project</div>
+        {% if my_rating %}
+        <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:4px;padding:1rem;max-width:400px;">
+          <div style="display:flex;gap:0.2rem;margin-bottom:0.5rem;">
+            {% for i in "12345" %}
+            <i data-lucide="star" style="width:1.4rem;height:1.4rem;color:{% if my_rating.score >= i|add:0 %}var(--warning){% else %}var(--border){% endif %};{% if my_rating.score >= i|add:0 %}fill:var(--warning);{% endif %}" aria-hidden="true"></i>
+            {% endfor %}
+            <span style="font-size:0.85rem;color:var(--text-muted);margin-left:0.4rem;align-self:center;">{{ my_rating.score }}/5</span>
+          </div>
+          {% if my_rating.comment %}<p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.4rem;">&ldquo;{{ my_rating.comment }}&rdquo;</p>{% endif %}
+          <div style="font-size:0.7rem;color:var(--text-muted);">From {{ problem.poster.username }} &middot; {{ my_rating.updated_at|date:"M j, Y" }}</div>
+        </div>
+        {% else %}
+        <p style="font-size:0.82rem;color:var(--text-muted);">The poster hasn't rated your work on this project yet.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
 
     <!-- Messages Area -->
     <div class="chat-messages" id="chat-messages">
@@ -548,6 +628,62 @@ function toggleEscrow() {
   if (chevron) {
     chevron.setAttribute('data-lucide', hidden ? 'chevron-up' : 'chevron-down');
     if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+// Ratings
+function toggleRatings() {
+  const panel = document.getElementById('ratings-panel');
+  const chevron = document.getElementById('ratings-toggle-chevron');
+  if (!panel) return;
+  const hidden = panel.style.display === 'none';
+  panel.style.display = hidden ? '' : 'none';
+  if (chevron) {
+    chevron.setAttribute('data-lucide', hidden ? 'chevron-up' : 'chevron-down');
+    if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+function setStarValue(starEl, value) {
+  const card = starEl.closest('.rating-card');
+  if (!card) return;
+  // Lucide replaces the <i data-lucide="star"> markup with an <svg> on page
+  // load (preserving data-* attrs and inline handlers) — select the rendered
+  // <svg>, not the original tag, or this silently matches nothing.
+  card.querySelectorAll('.star-input svg').forEach((star) => {
+    const v = parseInt(star.dataset.value, 10);
+    if (v <= value) {
+      star.style.color = 'var(--warning)';
+      star.style.fill = 'var(--warning)';
+    } else {
+      star.style.color = 'var(--border)';
+      star.style.fill = 'none';
+    }
+  });
+  card.querySelector('.rating-score-input').value = value;
+}
+
+async function submitRating(developerId) {
+  const card = document.querySelector(`.rating-card[data-dev-id="${developerId}"]`);
+  if (!card) return;
+  const score = parseInt(card.querySelector('.rating-score-input').value, 10);
+  const comment = card.querySelector('.rating-comment-input').value.trim();
+  if (!score || score < 1 || score > 5) {
+    showToast('Pick a star rating (1-5) first.', 'error');
+    return;
+  }
+  const res = await fetch(`/api/problems/${PROBLEM_ID}/rate/${developerId}/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+    credentials: 'same-origin',
+    body: JSON.stringify({ score, comment }),
+  });
+  if (res.ok) {
+    showToast('Rating saved!', 'success');
+    setTimeout(() => location.reload(), 900);
+  } else {
+    const d = await res.json().catch(() => ({}));
+    showToast(d.error || 'Failed to save rating.', 'error');
   }
 }
 

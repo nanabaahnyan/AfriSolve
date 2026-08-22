@@ -222,6 +222,9 @@ if CLOUDINARY_URL:
     }
 
 # Email (FR-40) — defaults to console output in dev; set these env vars in production for real SMTP.
+# EMAIL_USE_SSL (port 465, implicit TLS) is offered alongside EMAIL_USE_TLS (port 587,
+# STARTTLS) because some networks intercept/kill the plaintext STARTTLS handshake on 587
+# while leaving pre-encrypted 465 connections untouched — the two are mutually exclusive.
 if DEBUG and not env("EMAIL_HOST", default=""):
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 else:
@@ -230,7 +233,8 @@ else:
     EMAIL_PORT = env.int("EMAIL_PORT", default=587)
     EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
     EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
-    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+    EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="AfriSolve Hub <no-reply@afrisolve.hub>")
 
 # Paystack (4.2) — sk_test_mock_* drives the built-in mock flow (see problems/paystack.py); a Starter Business account blocks the Transfer API until verified further.

@@ -145,9 +145,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import auth, messages
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
-from django.db.models import Avg
+from django.db.models import Avg, Count
 from .forms import LoginForm, RegisterForm, ProfileForm, SettingsForm
-from problems.models import Problem, Application
+from problems.models import Problem, Application, DeveloperRating
 from teams.models import Team, TeamInvitation, TeamMembership
 
 def home_view(request):
@@ -364,8 +364,20 @@ def dashboard_view(request):
             
         completion_rate = round((completed / total) * 100) if total > 0 else 0
         performance_score = round((completion_rate * 0.6) + (avg_progress * 0.4))
-        stars = max(1, min(5, round(performance_score / 20)))
-        
+
+        # Real poster-given ratings (DeveloperRating) take priority over the
+        # algorithmic completion/progress estimate below, once at least one exists —
+        # this is actual feedback from the people who hired the work, not a proxy.
+        rating_agg = DeveloperRating.objects.filter(developer=user).aggregate(avg=Avg('score'), count=Count('id'))
+        poster_rating_avg = rating_agg['avg']
+        poster_rating_count = rating_agg['count'] or 0
+        if poster_rating_count > 0:
+            stars = max(1, min(5, round(poster_rating_avg)))
+            rating_source = 'poster'
+        else:
+            stars = max(1, min(5, round(performance_score / 20)))
+            rating_source = 'estimated'
+
         # Performance note based on completion rate + average progress across assigned projects.
         if total == 0:
             performance_note = {
@@ -403,6 +415,9 @@ def dashboard_view(request):
             "performance_score": performance_score,
             "stars": stars,
             "stars_range": range(1, 6),
+            "rating_source": rating_source,
+            "poster_rating_avg": round(poster_rating_avg, 1) if poster_rating_avg else None,
+            "poster_rating_count": poster_rating_count,
             "performance_note": performance_note,
             "is_developer": True,
             "show_tour": not user.has_seen_dashboard_tour,

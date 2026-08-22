@@ -3,8 +3,8 @@ from decimal import Decimal, InvalidOperation
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
-from .models import Problem, Application, Message, Escrow, EscrowTransaction, ProblemAttachment, ATTACHMENT_EXTENSION_VALIDATOR, validate_attachment_size
-from .serializers import ProblemSerializer, ApplicationSerializer, MessageSerializer, EscrowSerializer
+from .models import Problem, Application, Message, Escrow, EscrowTransaction, ProblemAttachment, DeveloperRating, ATTACHMENT_EXTENSION_VALIDATOR, validate_attachment_size
+from .serializers import ProblemSerializer, ApplicationSerializer, MessageSerializer, EscrowSerializer, DeveloperRatingSerializer
 from .authz import get_problem_team, is_authorized_for_chat, get_chat_participants
 
 class ProblemListCreateView(generics.ListCreateAPIView):
@@ -206,6 +206,60 @@ class ApplicationResponseView(generics.UpdateAPIView):
             return Response({"message": "Application rejected."})
 
         return Response({"error": "Invalid action. Use 'approve' or 'reject'"}, status=status.HTTP_400_BAD_REQUEST)
+
+
+# Poster rates an individual developer (solo assignee, or one team member) on a project
+# they're actually assigned to. Upsert: re-submitting updates the existing rating rather
+# than erroring or duplicating, so a poster can revise their score as work progresses.
+class RateDeveloperView(generics.CreateAPIView):
+    serializer_class = DeveloperRatingSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        problem = Problem.objects.filter(id=kwargs['problem_id']).first()
+        if not problem:
+            return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        user = request.user
+        if user != problem.poster:
+            return Response({"error": "Only the poster who owns this project can rate its developers."}, status=status.HTTP_403_FORBIDDEN)
+
+        if not problem.assigned_developer:
+            return Response({"error": "This project has no assigned developer yet."}, status=status.HTTP_400_BAD_REQUEST)
+
+        developer = problem.assigned_developer.__class__.objects.filter(id=kwargs['developer_id']).first()
+        if not developer:
+            return Response({"error": "Developer not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Must actually be part of this project's assigned side — the solo developer,
+        # or (team project) one of that team's members — not just any developer.
+        participants = get_chat_participants(problem)
+        if developer == problem.poster or developer not in participants:
+            return Response({"error": "That developer isn't assigned to this project."}, status=status.HTTP_400_BAD_REQUEST)
+
+        score = request.data.get('score')
+        try:
+            score = int(score)
+        except (TypeError, ValueError):
+            return Response({"error": "score must be an integer from 1 to 5."}, status=status.HTTP_400_BAD_REQUEST)
+        if not (1 <= score <= 5):
+            return Response({"error": "score must be between 1 and 5."}, status=status.HTTP_400_BAD_REQUEST)
+
+        comment = (request.data.get('comment') or '').strip()
+
+        rating, created = DeveloperRating.objects.update_or_create(
+            problem=problem, developer=developer,
+            defaults={'poster': user, 'score': score, 'comment': comment},
+        )
+
+        from notifications.utils import notify
+        notify(
+            developer,
+            f"{user.username} {'rated' if created else 'updated their rating for'} you {score}/5 on '{problem.title}'.",
+            subject="AfriSolve Hub: New rating on your work",
+        )
+
+        return Response(DeveloperRatingSerializer(rating).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
 # Admin sets the agreed cost and whether the poster funds 70% or 100% upfront; the developer pays nothing.
@@ -834,6 +888,18 @@ def problem_chat_view(request, pk):
     elif problem.assigned_developer:
         is_dev_side_authorized = (user == problem.assigned_developer)
 
+    is_admin = user.is_staff or getattr(user, 'role', '') == 'admin'
+
+    # Ratings: poster sees an editable card per assigned developer (solo, or every
+    # team member); the developer sees their own received rating on this project;
+    # admin sees the full list for oversight. Built from DeveloperRating rows keyed
+    # by developer id so template lookups don't need extra queries per row.
+    existing_ratings = {r.developer_id: r for r in DeveloperRating.objects.filter(problem=problem).select_related('developer', 'poster')}
+    ratable_developers = []
+    if problem.assigned_developer:
+        for dev in sorted(get_chat_participants(problem) - {problem.poster}, key=lambda u: u.username):
+            ratable_developers.append({'user': dev, 'rating': existing_ratings.get(dev.id)})
+
     return render(request, 'problems/chat.html', {
         'problem': problem,
         'chat_messages': chat_messages,
@@ -841,8 +907,11 @@ def problem_chat_view(request, pk):
         'is_poster': is_poster,
         'team_info': team_info,
         'is_dev_side_authorized': is_dev_side_authorized,
-        'is_admin': user.is_staff or getattr(user, 'role', '') == 'admin',
+        'is_admin': is_admin,
         'paystack_public_key': settings.PAYSTACK_PUBLIC_KEY,
+        'ratable_developers': ratable_developers,
+        'my_rating': existing_ratings.get(user.id) if not is_poster else None,
+        'all_ratings': existing_ratings.values() if is_admin else None,
     })
 
 

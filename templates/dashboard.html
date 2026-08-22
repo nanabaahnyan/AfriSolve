@@ -141,7 +141,7 @@
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 2rem; flex-wrap: wrap;">
         <!-- Score Card -->
         <div class="card" data-tour-anchor style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
-            {% if show_tour %}<span class="tour-tip" data-tour-step="3" hidden>Your rating (1-5 stars) reflects how reliably you deliver — keep it high by completing projects and hitting milestones.</span>{% endif %}
+            {% if show_tour %}<span class="tour-tip" data-tour-step="3" hidden>{% if rating_source == 'poster' %}Your rating is the average of the scores posters have given you on completed/active projects.{% else %}Your rating (1-5 stars) is an estimate from your completion rate and progress until posters start rating you directly — keep it high by completing projects and hitting milestones.{% endif %}</span>{% endif %}
             <h3 style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 1rem;">Developer Rating</h3>
             <div style="display: flex; gap: 0.25rem; margin-bottom: 0.7rem;" aria-label="{{ stars }} out of 5 stars">
                 {% for i in stars_range %}
@@ -156,6 +156,15 @@
             <p style="color: var(--text-muted); font-size: 0.9rem; font-weight: bold; text-transform: uppercase; margin-top: 0.5rem; letter-spacing: 0.05em;">
                 {% if stars == 5 %}Legendary Developer{% elif stars == 4 %}Expert Solver{% elif stars == 3 %}Proficient Solver{% else %}Rising Contributor{% endif %}
             </p>
+            {% if rating_source == 'poster' %}
+            <p style="color: var(--accent); font-size: 0.72rem; font-weight: 600; margin-top: 0.6rem;">
+                {{ poster_rating_avg }} avg from {{ poster_rating_count }} poster rating{{ poster_rating_count|pluralize }}
+            </p>
+            {% else %}
+            <p style="color: var(--text-muted); font-size: 0.68rem; margin-top: 0.6rem; font-style: italic;">
+                Estimated from completion rate — no poster ratings yet
+            </p>
+            {% endif %}
         </div>
 
         <!-- Performance summary -->

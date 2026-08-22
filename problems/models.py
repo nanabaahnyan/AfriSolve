@@ -96,6 +96,32 @@ class Application(models.Model):
         who = f"Team '{self.team.name}'" if self.team else self.developer.username
         return f"{who} -> {self.problem.title}"
 
+
+# Poster-given feedback on an individual developer's work on one project. One row per
+# (problem, developer) — for a team project, the poster rates each team member
+# separately, not just the team as a whole. Editable by the poster (re-submitting
+# updates the existing row rather than creating a duplicate).
+class DeveloperRating(models.Model):
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='ratings')
+    poster = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='ratings_given')
+    developer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='ratings_received')
+    score = models.PositiveSmallIntegerField()
+    comment = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('problem', 'developer')
+        ordering = ['-updated_at']
+
+    def clean(self):
+        if not (1 <= self.score <= 5):
+            raise ValidationError("Rating score must be between 1 and 5.")
+
+    def __str__(self):
+        return f"{self.developer.username} rated {self.score}/5 on '{self.problem.title}'"
+
+
 # Project-scoped chat between poster and the assigned developer/team.
 class Message(models.Model):
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='messages')

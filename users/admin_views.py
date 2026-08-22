@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.template.loader import render_to_string
+from django.db.models import Avg, Count
 
 from AfriSolve.mixins import admin_required
 from .models import CustomUser
@@ -13,7 +14,9 @@ from .forms import UserAdminCreateForm, UserAdminUpdateForm
 
 @admin_required
 def user_admin_list_view(request):
-    users = CustomUser.objects.filter(is_deleted=False).order_by('-date_joined')
+    users = CustomUser.objects.filter(is_deleted=False).order_by('-date_joined').annotate(
+        rating_avg=Avg('ratings_received__score'), rating_count=Count('ratings_received')
+    )
 
     q = request.GET.get('q', '').strip()
     role = request.GET.get('role', '')

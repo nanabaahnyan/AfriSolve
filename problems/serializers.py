@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Problem, Application, Message, Escrow, EscrowTransaction, Milestone
+from .models import Problem, Application, Message, Escrow, EscrowTransaction, Milestone, DeveloperRating
 from users.serializers import PublicUserSerializer
 
 
@@ -37,6 +37,22 @@ class ApplicationSerializer(serializers.ModelSerializer):
         model = Application
         fields = '__all__'
         read_only_fields = ('developer', 'status')
+
+
+class DeveloperRatingSerializer(serializers.ModelSerializer):
+    poster_details = PublicUserSerializer(source='poster', read_only=True)
+    developer_details = PublicUserSerializer(source='developer', read_only=True)
+
+    class Meta:
+        model = DeveloperRating
+        fields = ('id', 'problem', 'poster', 'poster_details', 'developer', 'developer_details',
+                   'score', 'comment', 'created_at', 'updated_at')
+        read_only_fields = ('problem', 'poster', 'developer', 'created_at', 'updated_at')
+
+    def validate_score(self, value):
+        if not (1 <= value <= 5):
+            raise serializers.ValidationError("Score must be between 1 and 5.")
+        return value
 
 
 class MessageSerializer(serializers.ModelSerializer):

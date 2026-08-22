@@ -2,7 +2,7 @@ from django.urls import path
 from .views import (
     ProblemListCreateView, ProblemDetailView,
     ApplicationCreateView, ApplicationListView, ApplicationResponseView,
-    MyProblemsView, MessageListCreateView,
+    MyProblemsView, MessageListCreateView, RateDeveloperView,
     EscrowActiveView, EscrowProposeView, EscrowAcceptView, EscrowAgreeView,
     EscrowVerifyPaymentView, EscrowDisputeView,
     EscrowQuitView, EscrowForfeitView, EscrowTeamInfoView,
@@ -22,6 +22,9 @@ urlpatterns = [
     
     # Chat
     path('<int:problem_id>/messages/', MessageListCreateView.as_view(), name='message_list_create'),
+
+    # Developer ratings (poster-given, per assigned project)
+    path('<int:problem_id>/rate/<int:developer_id>/', RateDeveloperView.as_view(), name='rate_developer'),
     
     # Paystack Escrow Integration
     path('<int:problem_id>/escrow/active/', EscrowActiveView.as_view(), name='escrow_active'),
